@@ -13,6 +13,7 @@ import { C, FF } from "../theme";
 import { useTheme } from "../context/ThemeContext";
 import SpringTouchable from "../components/SpringTouchable";
 import { useLocationStore } from "../store/useLocationStore";
+import { cleanCityName } from "../services/locationService";
 import ComingSoonLocation from "../components/ComingSoonLocation";
 import LocationPickerModal from "../components/LocationPickerModal";
 import { ScrollView } from "react-native";
@@ -27,7 +28,7 @@ export default function ShopScreen({ navigate, onScroll }) {
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const LIVE_CITIES = ["brahmapur", "bhubaneswar"];
-  const isCityEmpty = selectedCity && !LIVE_CITIES.includes(selectedCity.toLowerCase());
+  const isCityEmpty = selectedCity && !LIVE_CITIES.includes(cleanCityName(selectedCity).toLowerCase());
 
   const handleNotifyPress = () => {
     setNotified(true);

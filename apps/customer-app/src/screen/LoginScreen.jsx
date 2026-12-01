@@ -18,11 +18,11 @@ import { C, S, FS, FW, R, TYPO, PLATFORM_RADIUS, PLATFORM_SPACING, PLATFORM_TYPO
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import ErrorCardModal from "../components/ErrorCardModal";
-import GoogleSignInModal from "../components/GoogleSignInModal";
 import ForgotPasswordModal from "../components/ForgotPasswordModal";
 import AppleSignInButton from "../components/AppleSignInButton";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import SpringTouchable from "../components/SpringTouchable";
+import { signInWithGoogleDirect } from "../services/googleAuthService";
 
 // Deliberately loose: catches typos like a missing "@" or domain; the server does the real check
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -35,14 +35,13 @@ export default function LoginScreen({ navigate, goBack, routeParams }) {
   const topInset = Math.max(insets.top, isAndroid ? (StatusBar.currentHeight || 24) : 12) + 8;
   const bottomInset = isAndroid ? Math.max(insets.bottom, 36) + 16 : Math.max(insets.bottom, 20) + 16;
 
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
 
   const passwordRef = useRef(null);
@@ -77,9 +76,17 @@ export default function LoginScreen({ navigate, goBack, routeParams }) {
     }
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
+    if (loading) return;
     setError("");
-    setShowGoogleModal(true);
+    setLoading(true);
+    const res = await signInWithGoogleDirect(loginWithGoogle);
+    setLoading(false);
+    if (res.success) {
+      goAfterSignIn();
+    } else if (!res.cancelled && res.error) {
+      setError(res.error);
+    }
   };
 
   return (
@@ -248,12 +255,6 @@ export default function LoginScreen({ navigate, goBack, routeParams }) {
               </TouchableOpacity>
             </View>
           </View>
-
-          <GoogleSignInModal
-            visible={showGoogleModal}
-            onClose={() => setShowGoogleModal(false)}
-            onSuccess={goAfterSignIn}
-          />
 
           <ForgotPasswordModal
             visible={showForgotModal}

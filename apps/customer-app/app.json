@@ -9,6 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.hairxsalon.app",
+      "associatedDomains": ["applinks:hairxsalon.com"],
       "supportsTablet": true,
       "usesAppleSignIn": true
     },
@@ -19,7 +20,21 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.hairxsalon.app"
+      "package": "com.hairxsalon.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "hairxsalon.com",
+              "pathPrefix": "/salon"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

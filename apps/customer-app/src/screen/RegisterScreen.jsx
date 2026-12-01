@@ -22,10 +22,10 @@ import { useTheme } from "../context/ThemeContext";
 import { C, FF } from "../theme";
 import { useAuth } from "../context/AuthContext";
 import ErrorCardModal from "../components/ErrorCardModal";
-import GoogleSignInModal from "../components/GoogleSignInModal";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import AppleSignInButton from "../components/AppleSignInButton";
 import SpringTouchable from "../components/SpringTouchable";
+import { signInWithGoogleDirect } from "../services/googleAuthService";
 
 // Mirrors the server's register validator (salon-api/src/validators/auth.validator.js)
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,7 +44,7 @@ export default function RegisterScreen({ navigate, goBack, routeParams }) {
   const topInset = Math.max(insets.top, isAndroid ? (StatusBar.currentHeight || 24) : 12) + 8;
   const bottomInset = isAndroid ? Math.max(insets.bottom, 36) + 16 : Math.max(insets.bottom, 20) + 16;
 
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -53,7 +53,6 @@ export default function RegisterScreen({ navigate, goBack, routeParams }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [pendingOAuth, setPendingOAuth] = useState(null);
@@ -132,14 +131,26 @@ export default function RegisterScreen({ navigate, goBack, routeParams }) {
     }
   };
 
+  const triggerDirectGoogleSignIn = async () => {
+    if (loading) return;
+    setError("");
+    setLoading(true);
+    const res = await signInWithGoogleDirect(loginWithGoogle);
+    setLoading(false);
+    if (res.success) {
+      goAfterSignIn();
+    } else if (!res.cancelled && res.error) {
+      setError(res.error);
+    }
+  };
+
   const handleGoogleLogin = () => {
     if (!termsAccepted) {
       setPendingOAuth("google");
       setShowTermsModal(true);
       return;
     }
-    setError("");
-    setShowGoogleModal(true);
+    triggerDirectGoogleSignIn();
   };
 
   const handleAcceptTermsModal = () => {
@@ -148,8 +159,7 @@ export default function RegisterScreen({ navigate, goBack, routeParams }) {
     const oauth = pendingOAuth;
     setPendingOAuth(null);
     if (oauth === "google") {
-      setError("");
-      setShowGoogleModal(true);
+      triggerDirectGoogleSignIn();
     }
   };
 
@@ -468,12 +478,6 @@ export default function RegisterScreen({ navigate, goBack, routeParams }) {
           </View>
         </TouchableWithoutFeedback>
       </Modal>
-
-      <GoogleSignInModal
-        visible={showGoogleModal}
-        onClose={() => setShowGoogleModal(false)}
-        onSuccess={goAfterSignIn}
-      />
     </>
   );
 }

@@ -16,9 +16,17 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from "@expo/vector-icons";
 import { C, FF } from "../theme";
+import { triggerHaptic } from "../theme/appleMotion";
 import { useTheme } from "../context/ThemeContext";
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
+import Reanimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  Easing as ReanimatedEasing,
+} from "react-native-reanimated";
 import SpringTouchable from "../components/SpringTouchable";
 import ServiceCard from "../components/ServiceCard";
 import ErrorCardModal from "../components/ErrorCardModal";
@@ -26,7 +34,7 @@ import ReviewsSection from "../components/ReviewsSection";
 import { SkeletonBox } from "../components/SkeletonLoader";
 import { browseService } from "../services/browseService";
 import { appointmentService } from "../services/appointmentService";
-import { shareSalon } from "../services/shareService";
+import { getSalonPublicId, shareSalonProfile } from "../services/salonShareService";
 import { paiseToINR } from "../services/apiClient";
 import { useFavorites } from "../context/FavoritesContext";
 import { useAuth } from "../context/AuthContext";
@@ -145,6 +153,8 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   );
   const MAIN_TABS = useMemo(() => ["Services", "About", "Reviews"], []);
   const [activeMainTab, setActiveMainTab] = useState("Services");
+  const [visitedTabs, setVisitedTabs] = useState(() => ({ Services: true }));
+  const [tabsRowWidth, setTabsRowWidth] = useState(0);
   const [error, setError] = useState(null);
   const [reviewsList, setReviewsList] = useState([]);
   const { user, isAuthenticated } = useAuth();
@@ -156,11 +166,30 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [stickyTabsY, setStickyTabsY] = useState(null);
   const [showCompactHeader, setShowCompactHeader] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
 
   const scrollRef = useRef(null);
   const galleryScrollRef = useRef(null);
   const compactHeaderAnim = useRef(new Animated.Value(0)).current;
   const barAnim = useRef(new Animated.Value(selectedServices.length > 0 ? 1 : 0)).current;
+  const tabIndicatorProgress = useSharedValue(0);
+  const tabContentOpacity = useSharedValue(1);
+  const tabContentTranslateX = useSharedValue(0);
+  const tabsRowWidthSV = useSharedValue(0);
+
+  const tabContentAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: tabContentOpacity.value,
+    transform: [{ translateX: tabContentTranslateX.value }],
+  }));
+
+  const tabIndicatorAnimatedStyle = useAnimatedStyle(() => {
+    const count = 3;
+    const tw = tabsRowWidthSV.value > 0 ? tabsRowWidthSV.value / count : 0;
+    const x = tw > 0 ? tabIndicatorProgress.value * tw + (tw - 22) / 2 : 0;
+    return {
+      transform: [{ translateX: x }],
+    };
+  });
 
   const totalPrice = useMemo(() => {
     return selectedServices.reduce((sum, s) => sum + (s.price || 0), 0);
@@ -314,6 +343,10 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
     setReviewsList([]);
     setSelectedCategory("all");
     setActiveMainTab("Services");
+    setVisitedTabs({ Services: true });
+    tabIndicatorProgress.value = 0;
+    tabContentOpacity.value = 1;
+    tabContentTranslateX.value = 0;
     setLoading(true);
     setShowBranchPicker(false);
     setShowAllHours(false);
@@ -538,47 +571,42 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   const addressParts = getAddressParts(selectedBranch?.address);
   const hasAddress = Boolean(addressParts.street || addressParts.cityLine);
   const shareAddress = [addressParts.street, addressParts.cityLine].filter(Boolean).join(", ");
-  const shareImageUrl = salonData?.coverImage || salonData?.image || rawImages[0] || null;
 
   const handleShare = useCallback(async () => {
-    const salonName = salonData?.name || "this salon";
-    const ratingLine = [
-      displayRating ? `${displayRating}★` : null,
-      displayReviewCount > 0
-        ? `${formatReviewCount(displayReviewCount)} ${displayReviewCount === 1 ? "review" : "reviews"}`
-        : null,
-    ].filter(Boolean).join(" · ");
-    const link = routeSalonId
-      ? `hairx://salon/${encodeURIComponent(routeSalonId)}${
-          selectedBranchId ? `?branchId=${encodeURIComponent(selectedBranchId)}` : ""
-        }`
-      : null;
-    const message = [
-      salonName,
-      [selectedBranch ? branchLabel : null, ratingLine].filter(Boolean).join(" · "),
-      shareAddress,
-      link ? `Book on HairX: ${link}` : null,
-    ].filter(Boolean).join("\n");
+    if (isSharing) return;
+    setIsSharing(true);
 
     try {
-      await shareSalon({
-        title: salonName,
-        message,
-        imageUrl: shareImageUrl,
+      // The list/detail cache may predate a public-ID backfill. Refresh only
+      // when necessary so a newly shareable salon works immediately.
+      let salonForShare = salonData;
+      if (!getSalonPublicId(salonForShare) && routeSalonId) {
+        const res = await browseService.getSalonById(routeSalonId, { bypassCache: true });
+        const freshSalon = res.data?.salon || res.data;
+        if (freshSalon) {
+          salonForShare = freshSalon;
+          setSalonData(freshSalon);
+        }
+      }
+      await shareSalonProfile({
+        salon: salonForShare,
+        address: shareAddress,
+        rating: displayRating,
+        reviewCount: displayReviewCount,
+        imageUrl: galleryImages?.[0] || salonForShare?.coverImage || salonForShare?.image || null,
       });
     } catch (shareError) {
-      console.log(shareError.message);
+      setError(shareError?.message || "Couldn't share this salon. Please try again.");
+    } finally {
+      setIsSharing(false);
     }
   }, [
-    branchLabel,
     displayRating,
     displayReviewCount,
+    isSharing,
     routeSalonId,
-    salonData?.name,
-    selectedBranch,
-    selectedBranchId,
+    salonData,
     shareAddress,
-    shareImageUrl,
   ]);
 
   const distanceValue = selectedBranch?.distance ?? salonData?.distance;
@@ -635,11 +663,37 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
 
   const handleTabChange = useCallback((tab) => {
     if (tab === activeMainTab) return;
+    const prevIdx = MAIN_TABS.indexOf(activeMainTab);
+    const nextIdx = MAIN_TABS.indexOf(tab);
+    const direction = nextIdx >= prevIdx ? 1 : -1;
+
+    triggerHaptic("selection");
+
     if (showCompactHeader && stickyThreshold !== null && scrollRef.current) {
-      scrollRef.current.scrollTo({ y: stickyThreshold, animated: false });
+      scrollRef.current.scrollTo({ y: stickyThreshold, animated: true });
     }
+
+    tabIndicatorProgress.value = withSpring(nextIdx, {
+      damping: 24,
+      stiffness: 300,
+      mass: 0.65,
+    });
+
+    tabContentOpacity.value = 0.2;
+    tabContentTranslateX.value = direction * 18;
+    tabContentOpacity.value = withTiming(1, {
+      duration: 240,
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+    });
+    tabContentTranslateX.value = withSpring(0, {
+      damping: 26,
+      stiffness: 320,
+      mass: 0.6,
+    });
+
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
     setActiveMainTab(tab);
-  }, [activeMainTab, showCompactHeader, stickyThreshold]);
+  }, [activeMainTab, MAIN_TABS, showCompactHeader, stickyThreshold]);
 
   const handleScroll = useCallback((event) => {
     if (onScroll) onScroll(event);
@@ -722,28 +776,55 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
     }
   }, [isAuthenticated, navigate, salonId, selectedBranchId]);
 
-  const renderTabsRow = (onLayout) => (
-    <View style={styles.tabsRow} onLayout={onLayout}>
-      {MAIN_TABS.map((tab) => {
-        const isSelected = activeMainTab === tab;
-        return (
-          <TouchableOpacity
-            key={tab}
-            style={styles.tabBtn}
-            onPress={() => handleTabChange(tab)}
-            activeOpacity={0.75}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isSelected }}
-          >
-            <Text style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
-              {tab}
-            </Text>
-            <View style={[styles.tabUnderline, isSelected && styles.tabUnderlineActive]} />
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
+  const renderTabsRow = (onLayout) => {
+    const tabWidth = tabsRowWidth > 0 ? tabsRowWidth / MAIN_TABS.length : 0;
+
+    return (
+      <View
+        style={styles.tabsRow}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && w !== tabsRowWidth) {
+            tabsRowWidthSV.value = w;
+            setTabsRowWidth(w);
+          }
+          if (onLayout) onLayout(e);
+        }}
+      >
+        {MAIN_TABS.map((tab) => {
+          const isSelected = activeMainTab === tab;
+          return (
+            <TouchableOpacity
+              key={tab}
+              style={styles.tabBtn}
+              onPress={() => handleTabChange(tab)}
+              activeOpacity={0.75}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isSelected }}
+            >
+              <Text style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
+                {tab}
+              </Text>
+              {tabWidth === 0 && (
+                <View style={[styles.tabUnderline, isSelected && styles.tabUnderlineActive]} />
+              )}
+            </TouchableOpacity>
+          );
+        })}
+        {tabWidth > 0 && (
+          <Reanimated.View
+            pointerEvents="none"
+            style={[
+              styles.tabUnderline,
+              styles.tabUnderlineActive,
+              { left: 0 },
+              tabIndicatorAnimatedStyle,
+            ]}
+          />
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -819,10 +900,11 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
                 style={styles.glassBtn}
                 onPress={handleShare}
                 activeOpacity={0.8}
+                disabled={isSharing}
                 accessibilityRole="button"
-                accessibilityLabel="Share salon"
+                accessibilityLabel={isSharing ? "Preparing salon share" : "Share salon"}
               >
-                <Ionicons name="share-outline" size={19} color={theme.ink} />
+                <Ionicons name={isSharing ? "hourglass-outline" : "share-outline"} size={19} color={theme.ink} />
               </TouchableOpacity>
             </View>
           </View>
@@ -993,8 +1075,9 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
           {renderTabsRow()}
         </View>
 
-        {activeMainTab === "Services" ? (
-          <View style={styles.tabPage}>
+        <Reanimated.View style={tabContentAnimatedStyle}>
+        {visitedTabs.Services ? (
+          <View style={[styles.tabPage, activeMainTab !== "Services" && { display: "none" }]}>
             {categories.length > 1 ? (
               <ScrollView
                 horizontal
@@ -1080,8 +1163,8 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
           </View>
         ) : null}
 
-        {activeMainTab === "About" ? (
-          <View style={styles.aboutPage}>
+        {visitedTabs.About ? (
+          <View style={[styles.aboutPage, activeMainTab !== "About" && { display: "none" }]}>
             <Text style={styles.sectionKicker}>THE STUDIO</Text>
             <Text style={styles.aboutLead}>
               {selectedBranch?.description || salonData?.description ||
@@ -1271,8 +1354,8 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
           </View>
         ) : null}
 
-        {activeMainTab === "Reviews" ? (
-          <View style={styles.reviewsPage}>
+        {visitedTabs.Reviews ? (
+          <View style={[styles.reviewsPage, activeMainTab !== "Reviews" && { display: "none" }]}>
             <ReviewsSection
               reviews={reviewsList}
               overallRating={displayRating}
@@ -1281,6 +1364,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
             />
           </View>
         ) : null}
+        </Reanimated.View>
       </ScrollView>
 
       {/* Compact header — appears as the identity card scrolls away */}
@@ -1589,18 +1673,16 @@ function getStyles(theme, isDark) {
       zIndex: 3,
       marginTop: -26,
       marginHorizontal: 16,
-      paddingTop: 15,
-      paddingHorizontal: 17,
-      paddingBottom: 14,
-      borderRadius: 22,
+      paddingTop: 16,
+      paddingHorizontal: 18,
+      paddingBottom: 15,
+      borderRadius: 24,
       backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.hairline,
       shadowColor: C.ink,
-      shadowOffset: { width: 0, height: 18 },
-      shadowOpacity: isDark ? 0.32 : 0.14,
-      shadowRadius: 26,
-      elevation: 8,
+      shadowOffset: { width: 0, height: 14 },
+      shadowOpacity: isDark ? 0.28 : 0.10,
+      shadowRadius: 22,
+      elevation: 6,
     },
     eyebrowRow: {
       flexDirection: "row",
@@ -1709,11 +1791,9 @@ function getStyles(theme, isDark) {
     },
     secondaryAction: {
       flex: 1,
-      height: 39,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.hairline,
-      backgroundColor: softCard,
+      height: 40,
+      borderRadius: 999,
+      backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -1827,13 +1907,11 @@ function getStyles(theme, isDark) {
       alignItems: "center",
     },
     categoryPill: {
-      height: 33,
-      paddingHorizontal: 15,
-      borderRadius: 17,
+      height: 34,
+      paddingHorizontal: 16,
+      borderRadius: 999,
       marginRight: 7,
-      borderWidth: 1,
-      borderColor: theme.hairline,
-      backgroundColor: theme.surface,
+      backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1873,14 +1951,12 @@ function getStyles(theme, isDark) {
     serviceList: {
       paddingHorizontal: 16,
       paddingBottom: 16,
-      gap: 9,
+      gap: 2,
     },
     serviceSkeletonCard: {
-      padding: 14,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: theme.hairline,
-      backgroundColor: theme.surface,
+      padding: 15,
+      borderRadius: 20,
+      backgroundColor: isDark ? "#141416" : "#F6F5F7",
     },
     emptyCard: {
       marginHorizontal: 16,
@@ -1888,10 +1964,8 @@ function getStyles(theme, isDark) {
       paddingVertical: 28,
       paddingHorizontal: 24,
       alignItems: "center",
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: theme.hairline,
-      backgroundColor: theme.surface,
+      borderRadius: 20,
+      backgroundColor: isDark ? "#141416" : "#F6F5F7",
     },
     emptyIcon: {
       width: 48,
@@ -1953,14 +2027,12 @@ function getStyles(theme, isDark) {
       marginTop: 9,
     },
     specialityChip: {
-      height: 29,
-      paddingHorizontal: 12,
-      borderRadius: 15,
+      height: 30,
+      paddingHorizontal: 13,
+      borderRadius: 999,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: isDark ? theme.surface : C.lifted,
-      borderWidth: 1,
-      borderColor: theme.hairlineSoft,
+      backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
     },
     specialityText: {
       fontSize: 13.5,
@@ -1988,9 +2060,7 @@ function getStyles(theme, isDark) {
     galleryPhoto: {
       width: 175,
       height: 94,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.hairlineSoft,
+      borderRadius: 16,
       backgroundColor: theme.surfaceStrong,
     },
     infoCard: {
@@ -1998,12 +2068,10 @@ function getStyles(theme, isDark) {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 10,
-      paddingVertical: 12,
-      paddingHorizontal: 13,
-      borderRadius: 15,
-      borderWidth: 1,
-      borderColor: theme.hairline,
-      backgroundColor: theme.surface,
+      paddingVertical: 14,
+      paddingHorizontal: 15,
+      borderRadius: 20,
+      backgroundColor: isDark ? "#141416" : "#F6F5F7",
     },
     locationCard: {
       marginTop: 16,
@@ -2039,10 +2107,8 @@ function getStyles(theme, isDark) {
     },
     hoursCard: {
       marginTop: 12,
-      borderRadius: 15,
-      borderWidth: 1,
-      borderColor: theme.hairline,
-      backgroundColor: theme.surface,
+      borderRadius: 20,
+      backgroundColor: isDark ? "#141416" : "#F6F5F7",
       overflow: "hidden",
     },
     hoursHead: {

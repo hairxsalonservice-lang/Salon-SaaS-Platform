@@ -18,6 +18,7 @@ import { C, S, FS, FW, R, TYPO, FONT_FAMILY } from "../theme";
 import { useTheme } from "../context/ThemeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocationStore } from "../store/useLocationStore";
+import { cleanCityName } from "../services/locationService";
 import ComingSoonLocation from "../components/ComingSoonLocation";
 import LocationPickerModal from "../components/LocationPickerModal";
 
@@ -28,9 +29,10 @@ export default function BannerDetailScreen({ routeParams, onBack, navigate }) {
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const LIVE_CITIES = ["brahmapur", "bhubaneswar"];
-  const isCityEmpty = selectedCity && !LIVE_CITIES.includes(selectedCity.toLowerCase());
+  const isCityEmpty = selectedCity && !LIVE_CITIES.includes(cleanCityName(selectedCity).toLowerCase());
 
   const [copied, setCopied] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
 
   const banner = routeParams?.banner || {
     title: "Luxury Salon Experience",
@@ -53,8 +55,9 @@ export default function BannerDetailScreen({ routeParams, onBack, navigate }) {
   };
 
   const handleApplyOffer = () => {
-    if (banner.targetType === "SALON" && banner.targetId) {
-      if (navigate) navigate("SalonDetail", { salon: { _id: banner.targetId } });
+    const salonTargetId = banner.salonId || (banner.targetType === "SALON" ? banner.targetId : null);
+    if (salonTargetId) {
+      if (navigate) navigate("SalonDetail", { salon: { _id: salonTargetId } });
       return;
     }
     if (banner.targetType === "CATEGORY" && banner.category) {
@@ -94,17 +97,25 @@ export default function BannerDetailScreen({ routeParams, onBack, navigate }) {
         </ScrollView>
       ) : (
         <ScrollView
+          style={{ flex: 1 }}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomInset }]}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: S.xl }]}
         >
         {/* Banner Hero Image */}
         <View style={styles.heroWrapper}>
           <Image
-            source={banner.image || banner.imageUrl}
+            source={{
+              uri:
+                (!imgFailed && (banner.imageUrl || banner.image || banner.photoUrl)) ||
+                "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?q=80&w=1000&fit=crop&fm=jpg",
+            }}
             style={styles.heroImage}
             contentFit="cover"
             placeholder={{ blurhash: "LKO2?U%2Tw=w]~RBVZRi};RPxuwH" }}
             transition={300}
+            onError={() => {
+              if (!imgFailed) setImgFailed(true);
+            }}
           />
           <View style={styles.tagBadge}>
             <Text style={styles.tagBadgeText}>{banner.tag || "PROMO OFFER"}</Text>
@@ -186,16 +197,22 @@ export default function BannerDetailScreen({ routeParams, onBack, navigate }) {
         </ScrollView>
       )}
 
-      {/* Bottom CTA Bar */}
-      {!isCityEmpty && (
-        <View style={styles.bottomBar}>
+      {/* Bottom CTA Bar — only shown for salon-targeted offers */}
+      {!isCityEmpty && !(banner.isGlobal || (!banner.salonId && banner.targetType !== "SALON")) && (
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, S.md) }]}>
           <TouchableOpacity
             style={styles.primaryCtaBtn}
             onPress={handleApplyOffer}
             activeOpacity={0.88}
           >
             <Text style={styles.primaryCtaText}>
-              {banner.promoCode ? `Book Now with ${banner.promoCode}` : "Explore Salons"}
+              {banner.salonName
+                ? `Book at ${banner.salonName}`
+                : banner.promoCode
+                ? `Book Now with ${banner.promoCode}`
+                : banner.salonId || banner.targetType === "SALON"
+                ? banner.ctaText || "Book at This Salon"
+                : "Explore Salons"}
             </Text>
             <Ionicons name="arrow-forward" size={18} color={C.textLight} />
           </TouchableOpacity>
@@ -254,17 +271,17 @@ function getStyles(theme, isDark) {
       fontSize: 11,
     },
     scrollContent: {
-      padding: S.md,
-      paddingBottom: 100,
+      paddingHorizontal: 18,
+      paddingTop: 14,
+      paddingBottom: 32,
     },
     heroWrapper: {
-      height: 200,
-      borderRadius: R.lg,
+      height: 210,
+      borderRadius: 22,
       overflow: "hidden",
       position: "relative",
-      marginBottom: S.md,
-      borderWidth: 1,
-      borderColor: border,
+      marginBottom: 18,
+      backgroundColor: surface,
     },
     heroImage: {
       width: "100%",
@@ -272,47 +289,47 @@ function getStyles(theme, isDark) {
     },
     tagBadge: {
       position: "absolute",
-      top: S.sm,
-      left: S.sm,
-      backgroundColor: "rgba(0, 0, 0, 0.75)",
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: R.pill,
-      borderWidth: 1,
-      borderColor: C.main,
+      top: 12,
+      left: 12,
+      backgroundColor: "rgba(0, 0, 0, 0.62)",
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 999,
     },
     tagBadgeText: {
-      fontSize: 10,
+      fontSize: 10.5,
       fontFamily: "Oswald_700Bold",
-      color: C.main,
+      color: C.textLight,
       letterSpacing: 0.8,
     },
     titleSection: {
-      marginBottom: S.md,
+      marginBottom: 18,
+      paddingHorizontal: 2,
     },
     bannerTitle: {
-      fontFamily: FONT_FAMILY.serif,
-      fontSize: 24,
+      fontSize: 25,
       fontFamily: "Oswald_700Bold",
       color: ink,
-      lineHeight: 30,
+      lineHeight: 31,
       marginBottom: 6,
     },
     bannerSub: {
-      fontSize: FS.body,
+      fontSize: 14.5,
       color: C.muted,
-      lineHeight: 22,
+      lineHeight: 21,
     },
     voucherCard: {
-      backgroundColor: surface,
-      borderRadius: R.lg,
-      padding: S.md,
+      backgroundColor: isDark ? "rgba(255, 122, 154, 0.10)" : "rgba(255, 96, 130, 0.07)",
+      borderRadius: 20,
+      paddingHorizontal: 18,
+      paddingVertical: 15,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      borderWidth: 1.5,
-      borderColor: C.main,
-      marginBottom: S.md,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: isDark ? "rgba(255, 122, 154, 0.35)" : "rgba(255, 96, 130, 0.32)",
+      marginBottom: 20,
     },
     voucherLeft: {
       flex: 1,
@@ -321,106 +338,93 @@ function getStyles(theme, isDark) {
       fontSize: 10,
       fontFamily: "Oswald_700Bold",
       color: C.muted,
-      letterSpacing: 0.8,
+      letterSpacing: 1,
       marginBottom: 2,
     },
     voucherCode: {
-      fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
-      fontSize: 20,
+      fontSize: 21,
       fontFamily: "Oswald_700Bold",
       color: C.main,
-      letterSpacing: 1,
+      letterSpacing: 1.2,
     },
     copyBtn: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: bg,
-      paddingHorizontal: S.md,
-      paddingVertical: 10,
-      borderRadius: R.md,
-      borderWidth: 1,
-      borderColor: border,
+      backgroundColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF",
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
       gap: 6,
     },
     copyBtnSuccess: {
       backgroundColor: C.success,
-      borderColor: C.success,
     },
     copyBtnText: {
-      fontSize: FS.bodySm,
+      fontSize: 12.5,
       fontFamily: "Oswald_700Bold",
       color: ink,
     },
     detailsBlock: {
-      backgroundColor: surface,
-      borderRadius: R.lg,
-      padding: S.md,
-      borderWidth: 1,
-      borderColor: border,
-      marginBottom: S.md,
+      backgroundColor: isDark ? "#141416" : "#F6F5F7",
+      borderRadius: 20,
+      padding: 18,
+      marginBottom: 20,
     },
     detailsHeader: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      marginBottom: S.xs,
+      marginBottom: 8,
     },
     detailsHeaderTitle: {
-      fontSize: FS.body,
+      fontSize: 15,
       fontFamily: "Oswald_600SemiBold",
       color: ink,
     },
     detailsBodyText: {
-      fontSize: FS.bodySm,
+      fontSize: 13.5,
       color: C.body,
       lineHeight: 20,
     },
     stepsCard: {
-      backgroundColor: surface,
-      borderRadius: R.lg,
-      padding: S.md,
-      borderWidth: 1,
-      borderColor: border,
-      gap: 12,
+      paddingHorizontal: 4,
+      paddingVertical: 4,
+      gap: 14,
     },
     stepsTitle: {
-      fontSize: FS.body,
+      fontSize: 16,
       fontFamily: "Oswald_600SemiBold",
       color: ink,
-      marginBottom: 4,
+      marginBottom: 2,
     },
     stepRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
+      gap: 12,
     },
     stepNumCircle: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: C.main,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: isDark ? "rgba(255, 122, 154, 0.16)" : "rgba(255, 96, 130, 0.12)",
       alignItems: "center",
       justifyContent: "center",
     },
     stepNumText: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontFamily: "Oswald_700Bold",
-      color: C.textLight,
+      color: C.main,
     },
     stepText: {
       flex: 1,
-      fontSize: FS.bodySm,
+      fontSize: 13.5,
       color: C.body,
-      lineHeight: 18,
+      lineHeight: 19,
     },
     bottomBar: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
       backgroundColor: surface,
       paddingHorizontal: S.md,
-      paddingVertical: S.md,
+      paddingTop: S.md,
       borderTopWidth: 1,
       borderColor: border,
     },

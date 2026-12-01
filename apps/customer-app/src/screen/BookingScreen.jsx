@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Platform, StatusBar, TextInput } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Platform, StatusBar, TextInput, Share } from 'react-native';
 import { Image } from 'expo-image';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -45,6 +45,7 @@ export default function BookingScreen({ salon, branch, service, selectedServices
   const [conflictData, setConflictData] = useState(null);
   const [promoCode, setPromoCode] = useState('');
   const [promoApplied, setPromoApplied] = useState(null);
+  const [availableOffers, setAvailableOffers] = useState([]);
   const [promoError, setPromoError] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
   const [staffList, setStaffList] = useState([]);
@@ -53,34 +54,98 @@ export default function BookingScreen({ salon, branch, service, selectedServices
   const discountAmount = promoApplied ? promoApplied.discount : 0;
   const finalTotal = Math.max(0, rawTotalPrice - discountAmount);
 
-  const handleApplyPromo = () => {
+  // Auto-fetch & auto-apply the salon's best active offer at checkout
+  useEffect(() => {
+    const salonId = salon?._id || salon?.id;
+    if (!salonId || rawTotalPrice <= 0) return;
+    let cancelled = false;
+    browseService
+      .getSalonOffers(salonId)
+      .then((res) => {
+        if (cancelled) return;
+        const offers = Array.isArray(res?.data) ? res.data : [];
+        const eligible = offers
+          .filter((o) => Number(o.discountPercentage) > 0)
+          .sort((a, b) => Number(b.discountPercentage) - Number(a.discountPercentage));
+        setAvailableOffers(eligible);
+        const salonSpecific = eligible.filter((o) => Boolean(o.salonId));
+        if (salonSpecific.length > 0) {
+          const best = salonSpecific[0];
+          const pct = Math.min(90, Number(best.discountPercentage));
+          const disc = Math.round((rawTotalPrice * pct) / 100);
+          setPromoApplied((prev) =>
+            prev
+              ? prev
+              : {
+                  code: best.promoCode || 'SALON OFFER',
+                  discount: disc,
+                  label: `${pct}% off (${best.title})`,
+                  details: best.details || '',
+                  bannerId: best._id,
+                  isAuto: !best.promoCode,
+                }
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [salon?._id, salon?.id, rawTotalPrice]);
+
+  const handleApplyPromo = async () => {
     const code = promoCode.trim().toUpperCase();
     if (!code) return;
     setPromoError('');
     setPromoLoading(true);
-    setTimeout(() => {
-      if (code === 'HAIRX10') {
-        const disc = Math.round(rawTotalPrice * 0.10);
-        setPromoApplied({ code, discount: disc, label: '10% off' });
-        setPromoError('');
-      } else if (code === 'FIRST50') {
-        const disc = Math.min(5000, Math.round(rawTotalPrice * 0.50));
-        setPromoApplied({ code, discount: disc, label: '50% off (max ₹50)' });
-        setPromoError('');
-      } else if (code === 'FLAT20') {
-        setPromoApplied({ code, discount: 2000, label: '₹20 off' });
+    try {
+      const salonId = salon?._id || salon?.id || null;
+      const res = await browseService.validateOffer({
+        promoCode: code,
+        salonId,
+        totalAmount: rawTotalPrice,
+      });
+      const data = res?.data;
+      if (data && data.discountAmount > 0) {
+        setPromoApplied({
+          code: data.promoCode || code,
+          discount: data.discountAmount,
+          label: `${data.discountPercentage}% off (${data.title})`,
+          details: data.details || '',
+          bannerId: data.bannerId,
+        });
         setPromoError('');
       } else {
         setPromoApplied(null);
-        setPromoError('Invalid promo code');
+        setPromoError('Invalid or expired promo code');
       }
+    } catch (err) {
+      setPromoApplied(null);
+      setPromoError(err?.message || 'Invalid or expired promo code');
+    } finally {
       setPromoLoading(false);
-    }, 600);
+    }
   };
 
   const handleRemovePromo = () => {
     setPromoApplied(null);
     setPromoCode('');
+    setPromoError('');
+  };
+
+  const handleSelectOffer = (offer) => {
+    const pct = Math.min(90, Number(offer.discountPercentage) || 0);
+    if (pct <= 0) return;
+    const disc = Math.round((rawTotalPrice * pct) / 100);
+    setPromoApplied({
+      code: offer.promoCode || 'SALON OFFER',
+      discount: disc,
+      label: `${pct}% off (${offer.title})`,
+      details: offer.details || '',
+      bannerId: offer._id,
+      isAuto: !offer.promoCode,
+    });
+    setPromoCode(offer.promoCode || '');
     setPromoError('');
   };
 
@@ -170,7 +235,13 @@ export default function BookingScreen({ salon, branch, service, selectedServices
       const serviceIds = allServices.map((s) => s._id || s.id).filter(Boolean);
 
       await appointmentService.bookAppointment({
-        slotId, serviceId, serviceIds, customerNotes: '', guests: 1,
+        slotId,
+        serviceId,
+        serviceIds,
+        customerNotes: '',
+        guests: 1,
+        ...(promoApplied?.bannerId ? { offerId: promoApplied.bannerId } : {}),
+        ...(promoApplied?.code && !promoApplied?.isAuto ? { promoCode: promoApplied.code } : {}),
       });
       setBookingSuccess(true);
       triggerHaptic("success");
@@ -266,7 +337,7 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                 <div class="label">Service</div>
                 <div class="value">
                   ${primarySvc.name || "Haircut & Styling"}
-                  <div class="value-sub">${totalDurationMinutes} mins • ${paiseToINR(rawTotalPrice)}</div>
+                  <div class="value-sub">${totalDurationMinutes} mins • ${paiseToINR(finalTotal)}</div>
                 </div>
               </div>
               <div class="row">
@@ -293,21 +364,33 @@ export default function BookingScreen({ salon, branch, service, selectedServices
       `;
 
       const isAvailable = await Sharing.isAvailableAsync();
-      if (!isAvailable) {
-        setErrorMessage("Sharing is not available on this device.");
+      if (isAvailable) {
+        const { uri } = await Print.printToFileAsync({ html: htmlContent });
+        await Sharing.shareAsync(uri, { UTI: 'com.adobe.pdf', mimeType: 'application/pdf', dialogTitle: 'Share Booking Receipt' });
         return;
       }
-      const { uri } = await Print.printToFileAsync({ html: htmlContent });
-      await Sharing.shareAsync(uri, { UTI: 'com.adobe.pdf', mimeType: 'application/pdf', dialogTitle: 'Share Booking Receipt' });
+      await Share.share({
+        title: 'Booking Confirmed!',
+        message: `Booking Confirmed at ${branchName}\nService: ${primarySvc.name || 'Haircut & Styling'} (${totalDurationMinutes} mins • ${paiseToINR(finalTotal)})\nDate & Time: ${formattedDate} • ${selectedSlot?.startTime || '10:30 AM'}\nLocation: ${branchAddress}`,
+      });
     } catch (error) {
-      console.error("Share error:", error);
-      setErrorMessage(error.message || "Could not generate or share PDF");
+      if (error?.name === 'AbortError' || error?.message === 'User did not share') return;
+      try {
+        await Share.share({
+          title: 'Booking Confirmed!',
+          message: `Booking Confirmed at ${branchName}\nService: ${primarySvc.name || 'Haircut & Styling'} (${paiseToINR(finalTotal)})\nDate & Time: ${formattedDate} • ${selectedSlot?.startTime || '10:30 AM'}`,
+        });
+      } catch (fallbackErr) {
+        console.error("Share error:", fallbackErr || error);
+        setErrorMessage(error?.message || "Could not share booking receipt");
+      }
     }
   };
 
   if (bookingSuccess) {
     return (
       <ScrollView contentContainerStyle={[styles.successScreenWrapper, { paddingTop: topInset + 40 }]} showsVerticalScrollIndicator={false}>
+        <ErrorCardModal visible={!!errorMessage} title="Booking Notice" message={errorMessage} onClose={() => setErrorMessage(null)} />
         <View style={styles.successHeader}>
           <SuccessAnimation size={80} color={C.main} bgColor={C.crimsonTint} delay={200} />
           <Text style={styles.successTitle}>Booking Successful!</Text>
@@ -538,6 +621,18 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                     <Text style={styles.summaryValSub}>{branchAddress}</Text>
                   </View>
                 </View>
+                {promoApplied && (
+                  <View style={[styles.summaryRow, { borderBottomWidth: 0 }]}>
+                    <Ionicons name="pricetag-outline" size={16} color={C.success} style={styles.summaryIcon} />
+                    <Text style={styles.summaryLabel}>Applied Offer</Text>
+                    <View style={styles.summaryValWrap}>
+                      <Text style={[styles.summaryVal, { color: C.success }]}>{promoApplied.code}</Text>
+                      <Text style={styles.summaryValSub}>
+                        {promoApplied.label} (−{paiseToINR(promoApplied.discount)})
+                      </Text>
+                    </View>
+                  </View>
+                )}
               </View>
             </View>
 
@@ -545,17 +640,38 @@ export default function BookingScreen({ salon, branch, service, selectedServices
             <View style={styles.summarySection}>
               <Text style={styles.sectionTitle}>Promo Code</Text>
               {promoApplied ? (
-                <View style={styles.promoAppliedCard}>
-                  <View style={styles.promoAppliedLeft}>
-                    <Ionicons name="pricetag" size={18} color={C.success} />
-                    <View style={styles.promoAppliedInfo}>
-                      <Text style={styles.promoAppliedCode}>{promoApplied.code}</Text>
-                      <Text style={styles.promoAppliedLabel}>{promoApplied.label} — You save {paiseToINR(promoApplied.discount)}</Text>
+                <View>
+                  <View style={styles.promoAppliedCard}>
+                    <View style={styles.promoAppliedLeft}>
+                      <Ionicons name="pricetag" size={18} color={C.success} />
+                      <View style={styles.promoAppliedInfo}>
+                        <Text style={styles.promoAppliedCode}>{promoApplied.code}</Text>
+                        <Text style={styles.promoAppliedLabel}>{promoApplied.label} — You save {paiseToINR(promoApplied.discount)}</Text>
+                      </View>
                     </View>
+                    <TouchableOpacity onPress={handleRemovePromo} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Ionicons name="close-circle" size={20} color={C.muted} />
+                    </TouchableOpacity>
                   </View>
-                  <TouchableOpacity onPress={handleRemovePromo} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                    <Ionicons name="close-circle" size={20} color={C.muted} />
-                  </TouchableOpacity>
+                  <View
+                    style={{
+                      marginTop: 6,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
+                      borderWidth: 1,
+                      borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: C.ink, marginBottom: 2 }}>
+                      Terms &amp; Conditions
+                    </Text>
+                    <Text style={{ fontSize: 11, lineHeight: 16, color: C.muted }}>
+                      {promoApplied.details ||
+                        'Valid on verified salon bookings via the HairX app. Cannot be combined with other offers.'}
+                    </Text>
+                  </View>
                 </View>
               ) : (
                 <View style={styles.promoInputRow}>
@@ -584,6 +700,60 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                 </View>
               )}
               {promoError ? <Text style={styles.promoErrorText}>{promoError}</Text> : null}
+              {availableOffers.length > 0 && (
+                <View style={{ marginTop: 10 }}>
+                  <Text style={{ fontSize: 11.5, color: C.muted, marginBottom: 8 }}>
+                    Available promo codes &amp; offers:
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8 }}
+                  >
+                    {availableOffers.map((offer) => {
+                      const pct = Math.min(90, Number(offer.discountPercentage) || 0);
+                      const savings = Math.round((rawTotalPrice * pct) / 100);
+                      const isSelected = promoApplied?.bannerId === offer._id;
+                      return (
+                        <TouchableOpacity
+                          key={offer._id}
+                          onPress={() => handleSelectOffer(offer)}
+                          activeOpacity={0.85}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 9,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: isSelected ? C.main : C.border,
+                            backgroundColor: isSelected
+                              ? isDark
+                                ? 'rgba(255, 122, 154, 0.14)'
+                                : 'rgba(255, 96, 130, 0.08)'
+                              : C.surface,
+                            minWidth: 155,
+                            maxWidth: 210,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
+                            <Text style={{ fontSize: 11, fontFamily: 'Oswald_700Bold', color: C.main }}>
+                              {pct}% OFF{offer.promoCode ? ` • ${offer.promoCode}` : ''}
+                            </Text>
+                            {isSelected && (
+                              <Ionicons name="checkmark-circle" size={14} color={C.main} />
+                            )}
+                          </View>
+                          <Text style={{ fontSize: 12.5, fontWeight: '600', color: C.ink }} numberOfLines={1}>
+                            {offer.title}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: C.success, marginTop: 2 }}>
+                            Save {paiseToINR(savings)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
             </View>
 
             {/* Price Details */}
@@ -596,7 +766,9 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                 </View>
                 {discountAmount > 0 && (
                   <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingBottom: 4, paddingTop: 4 }]}>
-                    <Text style={[styles.priceLabel, { color: C.success }]}>Promo Discount</Text>
+                    <Text style={[styles.priceLabel, { color: C.success }]}>
+                      Promo Discount ({promoApplied?.code || 'OFFER'})
+                    </Text>
                     <Text style={[styles.priceVal, { color: C.success }]}>−{paiseToINR(discountAmount)}</Text>
                   </View>
                 )}
@@ -606,18 +778,35 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                 </View>
                 <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingTop: 12 }]}>
                   <Text style={styles.totalLabel}>Total Amount</Text>
-                  <Text style={styles.totalVal}>{paiseToINR(finalTotal)}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {discountAmount > 0 && (
+                      <Text style={{ fontSize: 13, color: C.muted, textDecorationLine: 'line-through' }}>
+                        {paiseToINR(rawTotalPrice)}
+                      </Text>
+                    )}
+                    <Text style={styles.totalVal}>{paiseToINR(finalTotal)}</Text>
+                  </View>
                 </View>
+                {discountAmount > 0 && (
+                  <View
+                    style={{
+                      marginTop: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: isDark ? 'rgba(102, 187, 106, 0.14)' : 'rgba(46, 125, 50, 0.08)',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Ionicons name="sparkles-outline" size={14} color={C.success} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: C.success }}>
+                      You save {paiseToINR(discountAmount)} with {promoApplied?.code || 'this offer'}
+                    </Text>
+                  </View>
+                )}
               </View>
-            </View>
-
-            <View style={styles.cancellationBanner}>
-              <Ionicons name="checkmark-circle" size={20} color={C.success} />
-              <View style={styles.cancelTextWrap}>
-                <Text style={styles.cancelTitle}>Free Cancellation</Text>
-                <Text style={styles.cancelSub}>Cancel up to 2 hours before your appointment</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={C.success} />
             </View>
           </>
         )}
@@ -638,7 +827,11 @@ export default function BookingScreen({ salon, branch, service, selectedServices
             disabled={submitting} 
             onPress={handleConfirmBooking}
           >
-            {submitting ? <ActivityIndicator color={C.textLight} size="small" /> : <Text style={styles.mainBtnText}>Book →</Text>}
+            {submitting ? (
+              <ActivityIndicator color={C.textLight} size="small" />
+            ) : (
+              <Text style={styles.mainBtnText}>Book Now</Text>
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -660,7 +853,7 @@ function getStyles(isDark = false) {
     contentContainer: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 140 },
     pageTitle: { fontFamily: "Oswald_700Bold", fontSize: 26, color: ink, letterSpacing: 0.3, marginBottom: 4 },
     pageSubTitle: { fontSize: 13, fontFamily: "DMSans_400Regular", color: C.muted, marginBottom: 24, lineHeight: 18},
-    salonCard: { flexDirection: "row", backgroundColor: cardBg, borderRadius: 16, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: border },
+    salonCard: { flexDirection: "row", backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 20, padding: 14, marginBottom: 16 },
     salonImg: { width: 60, height: 60, borderRadius: 12, marginRight: 12 },
     salonInfo: { flex: 1, justifyContent: "center" },
     salonName: { fontSize: 15, fontFamily: "Oswald_700Bold", color: ink, marginBottom: 4 },
@@ -668,8 +861,8 @@ function getStyles(isDark = false) {
     ratingTxt: { fontSize: 12, color: "#666", marginLeft: 4, fontFamily: "DMSans_500Medium" },
     locationRow: { flexDirection: "row", alignItems: "center" },
     locationTxt: { fontSize: 12, color: C.muted, marginLeft: 4 },
-    serviceCard: { flexDirection: "row", alignItems: "center", backgroundColor: isDark ? "rgba(255,255,255,0.04)" : C.lifted, borderRadius: 16, padding: 16, marginBottom: 24, borderWidth: 1, borderColor: border },
-    stylistChip: { alignItems: "center", paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: cardBg, borderWidth: 1, borderColor: border, minWidth: 72 },
+    serviceCard: { flexDirection: "row", alignItems: "center", backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 20, padding: 16, marginBottom: 24 },
+    stylistChip: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: isDark ? "#141416" : "#F6F5F7", minWidth: 72 },
     stylistChipSelected: { backgroundColor: isDark ? "rgba(255,96,130,0.16)" : C.crimsonTint, borderColor: C.main },
     stylistAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? "rgba(255,255,255,0.08)" : C.lifted, alignItems: "center", justifyContent: "center", marginBottom: 6 },
     stylistAvatarImg: { width: 40, height: 40, borderRadius: 20, marginBottom: 6 },
@@ -684,7 +877,7 @@ function getStyles(isDark = false) {
     svcPrice: { fontSize: 15, fontFamily: "Oswald_700Bold", color: ink, flexShrink: 0 },
     summarySection: { marginBottom: 24 },
     sectionTitle: { fontFamily: "Oswald_600SemiBold", fontSize: 16, color: ink, letterSpacing: 0.3, marginBottom: 12 },
-    summaryCard: { backgroundColor: cardBg, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: border },
+    summaryCard: { backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 20, padding: 16 },
     summaryRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.lifted },
     summaryIcon: { width: 24, marginTop: 2 },
     summaryLabel: { flex: 1, fontSize: 14, color: C.muted, marginTop: 1 },
@@ -719,7 +912,7 @@ function getStyles(isDark = false) {
     successHeader: { alignItems: "center", marginBottom: 24, marginTop: 10 },
     successTitle: { fontFamily: "Oswald_700Bold", fontSize: 24, color: ink, textAlign: "center", letterSpacing: 0.3, marginBottom: 6, marginTop: 20 },
     successSub: { fontSize: 13, color: C.muted, textAlign: "center", lineHeight: 20},
-    successDetailsCard: { width: "100%", backgroundColor: cardBg, borderRadius: 20, padding: 18, marginBottom: 20, borderWidth: 1, borderColor: border },
+    successDetailsCard: { width: "100%", backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 22, padding: 18, marginBottom: 20 },
     successServiceRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
     successServiceImg: { width: 50, height: 50, borderRadius: 10, marginRight: 12 },
     successServiceInfo: { flex: 1 },
@@ -738,7 +931,7 @@ function getStyles(isDark = false) {
     copyBtnText: { color: C.main, fontSize: 11, fontFamily: "Oswald_600SemiBold" },
     viewBookingsBtn: { width: "100%", height: 52, borderRadius: 26, backgroundColor: C.main, flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 12 },
     viewBookingsText: { fontSize: 15, fontFamily: "Oswald_700Bold", color: C.textLight },
-    shareBtn: { width: "100%", height: 52, borderRadius: 26, backgroundColor: isDark ? "rgba(255,255,255,0.06)" : C.lifted, flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 30, borderWidth: 1, borderColor: border },
+    shareBtn: { width: "100%", height: 52, borderRadius: 26, backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5", flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 30 },
     shareBtnText: { fontSize: 15, fontFamily: "Oswald_700Bold", color: C.main },
     successFooter: { alignItems: "center", marginTop: "auto" },
     leafCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: isDark ? "rgba(255,96,130,0.12)" : C.lifted, alignItems: "center", justifyContent: "center", marginBottom: 8 },

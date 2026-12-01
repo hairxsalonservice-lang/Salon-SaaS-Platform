@@ -77,7 +77,7 @@ const stripSalonParams = (state) => {
 
 // Opening a shared salon link lands directly on that salon, with an optional branch preselected.
 const linking = {
-  prefixes: ["hairx://", "https://hairx.app"],
+  prefixes: ["hairx://", process.env.EXPO_PUBLIC_SHARE_BASE_URL || "https://hairxsalon.com"],
   config: {
     initialRouteName: "MainTabs",
     screens: {

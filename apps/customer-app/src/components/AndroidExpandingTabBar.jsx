@@ -22,15 +22,20 @@ export default function AndroidExpandingTabBar({ tabs, currentTab, onSelectTab }
   const bottomInset = Math.max(insets.bottom, isIOS ? 10 : 8);
 
   const tabActiveColor = theme.tabActive || C.main;
-  const inactiveColor = C.muted;
-  const borderColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
+  const inactiveColor = isDark ? "#9E9AA4" : "#5A5A6E";
+  const borderColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
 
   // ── iOS: glassmorphism tab bar ──────────────────────────────
   if (isIOS) {
     return (
-      <View style={styles.iosBarContainer}>
+      <View
+        style={[
+          styles.iosBarContainer,
+          { backgroundColor: isDark ? "rgba(12, 12, 14, 0.88)" : "rgba(255, 255, 255, 0.92)" },
+        ]}
+      >
         <BlurView
-          intensity={80}
+          intensity={65}
           tint={isDark ? "dark" : "light"}
           style={StyleSheet.absoluteFill}
         />
