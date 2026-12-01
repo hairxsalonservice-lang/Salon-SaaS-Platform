@@ -6,6 +6,7 @@ validateEnvSecrets();
 console.log("🚀 Starting Salon API Server...");
 
 const express = require("express");
+const path = require("path");
 const helmet = require("helmet");
 const cors = require("cors");
 const morgan = require("morgan");
@@ -235,6 +236,11 @@ app.get("/health", async (req, res) => {
   });
 });
 
+// Public, crawler-readable salon landing pages and verified app-link manifests.
+// This is intentionally registered outside /api so share URLs stay stable.
+app.use("/share-assets", express.static(path.join(__dirname, "../public"), { maxAge: "1h" }));
+app.use(require("./routes/publicShare.routes"));
+
 // ================================
 // API Routes
 // ================================
@@ -258,6 +264,7 @@ app.use("/api/v1/notifications", require("./routes/notification.routes"));
 app.use("/api/v1/reports", require("./routes/report.routes"));
 app.use("/api/v1/location", require("./routes/location.routes"));
 app.use("/api/v1/banners", require("./routes/banner.routes"));
+app.use("/api/v1/salon-offers", require("./routes/salonOffer.routes"));
 app.use("/api/v1/upload", require("./routes/upload.routes"));
 app.get('/api/v1/salon-status/:salonId', require('./middleware/authenticate'), adminController.getSalonStatus);
 

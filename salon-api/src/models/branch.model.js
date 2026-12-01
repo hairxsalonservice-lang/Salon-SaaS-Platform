@@ -2,6 +2,7 @@ const mongoose = require('mongoose')
 const publicIdPlugin = require("../plugins/publicIdPlugin");
 const { PUBLIC_ID_PREFIXES } = require("../utils/publicId");
 const tenantPlugin = require('../utils/tenantPlugin')
+const { normalizeCitySlug } = require('../utils/city')
 
 // Branch = a single physical location of a salon
 // Each branch has its own address, services, staff, and slots
@@ -174,7 +175,7 @@ const branchSchema = new mongoose.Schema(
 // keep citySlug in sync with address.city on every save
 branchSchema.pre('save', function () {
   const city = this.address && this.address.city
-  this.citySlug = city ? String(city).toLowerCase().trim() : null
+  this.citySlug = city ? (normalizeCitySlug(String(city)) || String(city).toLowerCase().trim()) : null
 })
 
 // ================================

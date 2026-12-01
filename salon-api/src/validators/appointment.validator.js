@@ -33,6 +33,18 @@ const bookAppointmentValidator = [
     .isLength({ max: 300 })
     .withMessage('Customer notes cannot exceed 300 characters')
     .escape(),
+
+  body('promoCode')
+    .optional({ nullable: true })
+    .isString()
+    .trim()
+    .isLength({ max: 40 })
+    .withMessage('Promo code cannot exceed 40 characters'),
+
+  body('offerId')
+    .optional({ nullable: true })
+    .isMongoId()
+    .withMessage('Invalid Offer ID format'),
 ];
 
 const staffBookingValidator = [

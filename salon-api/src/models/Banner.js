@@ -19,8 +19,13 @@ const bannerSchema = new mongoose.Schema(
       default: 'EXPLORE',
     },
     targetId: { type: String },
+    salonId: { type: mongoose.Schema.Types.ObjectId, ref: 'Salon', default: null },
+    salonName: { type: String, default: null },
+    createdByRole: { type: String, enum: ['superadmin', 'salon'], default: 'superadmin' },
     category: { type: String },
     city: { type: String },
+    cities: [{ type: String, trim: true, lowercase: true }],
+    isGlobal: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
     displayOrder: { type: Number, default: 0 },
     startDate: { type: Date },
@@ -32,6 +37,8 @@ const bannerSchema = new mongoose.Schema(
 
 bannerSchema.index({ isActive: 1, displayOrder: 1 });
 bannerSchema.index({ isActive: 1, startDate: 1, endDate: 1 });
+bannerSchema.index({ salonId: 1, isActive: 1 });
+bannerSchema.index({ isActive: 1, isGlobal: 1, cities: 1 });
 
 bannerSchema.plugin(publicIdPlugin, { prefix: PUBLIC_ID_PREFIXES.banner });
 

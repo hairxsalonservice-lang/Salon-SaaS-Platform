@@ -4,7 +4,11 @@
  * Controller to handle Reverse Geocoding & Place Search on the Backend
  */
 
+const { canonicalCityName } = require("../utils/city");
+
 const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY || "";
+const ODISHA_REGEX = /\b(odisha|orissa)\b/i;
+const isInOdisha = (text = "") => ODISHA_REGEX.test(String(text));
 
 /**
  * POST /api/v1/location/reverse-geocode
@@ -62,7 +66,7 @@ const reverseGeocode = async (req, res) => {
             }
           }
 
-          const cityName = city || suburb || state || "Mumbai";
+          const cityName = canonicalCityName(city || suburb || state || "Bhubaneswar");
           const areaName = suburb ? `${suburb}, ${cityName}` : cityName;
 
           return res.status(200).json({
@@ -94,14 +98,15 @@ const reverseGeocode = async (req, res) => {
 
     if (osmData && osmData.address) {
       const addr = osmData.address;
-      const city =
+      const city = canonicalCityName(
         addr.city ||
         addr.town ||
         addr.village ||
         addr.municipality ||
         addr.state_district ||
         addr.county ||
-        "Mumbai";
+        "Bhubaneswar"
+      );
       const suburb =
         addr.suburb ||
         addr.neighbourhood ||
@@ -130,12 +135,12 @@ const reverseGeocode = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
-        city: "Mumbai",
-        area: "Mumbai Area",
-        suburb: "Bandra",
-        state: "Maharashtra",
+        city: "Bhubaneswar",
+        area: "Bhubaneswar, Odisha",
+        suburb: "",
+        state: "Odisha",
         country: "India",
-        formattedAddress: "Mumbai, Maharashtra, India",
+        formattedAddress: "Bhubaneswar, Odisha, India",
         latitude: Number(latitude),
         longitude: Number(longitude),
         source: "default",
@@ -175,29 +180,36 @@ const searchLocations = async (req, res) => {
 
     const apiKey = process.env.GOOGLE_MAPS_API_KEY || GOOGLE_MAPS_API_KEY;
 
-    // 1. Try Google Places Autocomplete API if key exists
+    const odishaQuery = isInOdisha(query) ? query : `${query}, Odisha`;
+
+    // 1. Try Google Places Autocomplete API if key exists (scoped to Odisha)
     if (apiKey && apiKey !== "your_key_here") {
       try {
-        const autocompleteUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&key=${apiKey}&components=country:in`;
+        const autocompleteUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(odishaQuery)}&key=${apiKey}&components=country:in&location=20.9517,85.0985&radius=250000`;
         const autoRes = await fetch(autocompleteUrl);
         const autoData = await autoRes.json();
 
         if (autoData.status === "OK" && autoData.predictions && autoData.predictions.length > 0) {
-          const results = autoData.predictions.map((item) => ({
-            id: item.place_id,
-            place_id: item.place_id,
-            name: item.structured_formatting?.main_text || item.description.split(",")[0],
-            area: item.description,
-            main_text: item.structured_formatting?.main_text || item.description.split(",")[0],
-            secondary_text: item.structured_formatting?.secondary_text || "",
-            lat: null,
-            lng: null,
-          }));
+          const odishaPredictions = autoData.predictions.filter((item) =>
+            isInOdisha(item.description || item.structured_formatting?.secondary_text)
+          );
+          if (odishaPredictions.length > 0) {
+            const results = odishaPredictions.map((item) => ({
+              id: item.place_id,
+              place_id: item.place_id,
+              name: item.structured_formatting?.main_text || item.description.split(",")[0],
+              area: item.description,
+              main_text: item.structured_formatting?.main_text || item.description.split(",")[0],
+              secondary_text: item.structured_formatting?.secondary_text || "",
+              lat: null,
+              lng: null,
+            }));
 
-          return res.status(200).json({
-            success: true,
-            data: results,
-          });
+            return res.status(200).json({
+              success: true,
+              data: results,
+            });
+          }
         }
       } catch (autoErr) {
         console.warn("Backend Google Places autocomplete error, trying geocode fallback:", autoErr.message);
@@ -205,12 +217,17 @@ const searchLocations = async (req, res) => {
 
       // Geocoding Fallback if Autocomplete API isn't enabled or returned empty
       try {
-        const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${apiKey}`;
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(odishaQuery)}&components=administrative_area:Odisha|country:IN&key=${apiKey}`;
         const googleRes = await fetch(url);
         const googleData = await googleRes.json();
 
         if (googleData.status === "OK" && googleData.results) {
-          const results = googleData.results.map((item) => ({
+          const odishaResults = googleData.results.filter(
+            (item) =>
+              isInOdisha(item.formatted_address) ||
+              (item.address_components || []).some((c) => isInOdisha(c.long_name))
+          );
+          const results = odishaResults.map((item) => ({
             id: item.place_id,
             place_id: item.place_id,
             name: item.formatted_address.split(",")[0],
@@ -231,15 +248,18 @@ const searchLocations = async (req, res) => {
       }
     }
 
-    // 2. Server-side Fallback: Nominatim Search
-    const osmUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1`;
+    // 2. Server-side Fallback: Nominatim Search (scoped to Odisha, India)
+    const osmUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(odishaQuery)}&countrycodes=in&limit=8&addressdetails=1`;
     const osmRes = await fetch(osmUrl, {
       headers: { "User-Agent": "SalonSaaSBackend/1.0" },
     });
     const osmData = await osmRes.json();
 
     if (Array.isArray(osmData)) {
-      const results = osmData.map((item) => ({
+      const odishaOsm = osmData.filter(
+        (item) => isInOdisha(item.address?.state) || isInOdisha(item.display_name)
+      );
+      const results = odishaOsm.map((item) => ({
         id: item.place_id.toString(),
         place_id: item.place_id.toString(),
         name: item.display_name.split(",")[0],
@@ -405,7 +425,7 @@ const getPlaceDetails = async (req, res) => {
           }
 
           const street = [streetNumber, route, sublocality].filter(Boolean).join(", ") || result.name || result.formatted_address.split(",")[0];
-          const finalCity = locality || city || sublocality || "Brahmapur";
+          const finalCity = canonicalCityName(locality || city || sublocality || "Brahmapur");
 
           return res.status(200).json({
             success: true,
@@ -443,14 +463,15 @@ const getPlaceDetails = async (req, res) => {
           const item = osmData[0];
           const addr = item.address || {};
 
-          const city =
+          const city = canonicalCityName(
             addr.city ||
             addr.town ||
             addr.village ||
             addr.municipality ||
             addr.state_district ||
             addr.county ||
-            "Brahmapur";
+            "Brahmapur"
+          );
 
           const street =
             addr.neighbourhood ||
@@ -493,7 +514,7 @@ const getPlaceDetails = async (req, res) => {
         formattedAddress: queryText || "Location, India",
         street: parsed.street,
         suburb: "",
-        city: parsed.city,
+        city: canonicalCityName(parsed.city),
         state: parsed.state,
         pincode: parsed.pincode,
         country: parsed.country,

@@ -5,6 +5,7 @@ const Appointment = require('../models/appointment.model');
 const Slot = require('../models/slot.model');
 const Service = require('../models/service.model');
 const Branch = require('../models/branch.model');
+const Banner = require('../models/Banner');
 const AppError = require('../utils/AppError');
 const { getActiveStaffLeaves } = require('../utils/staffLeaveQueries');
 const { slotOverlapsLeave } = require('../utils/staffLeaveHelper');
@@ -33,6 +34,8 @@ const createAppointment = async ({
   serviceIds = [],
   customerNotes = null,
   guests = 1,
+  promoCode = null,
+  offerId = null,
   allowPastSlot = false,
   allowBookedByActor = false,
 }) => {
@@ -196,6 +199,56 @@ const createAppointment = async ({
     const serviceIdList = services.map((s) => s._id);
 
     // --------------------------------
+    // Step 3b — resolve & deduct active offer / promo code
+    // --------------------------------
+    const originalPrice = totalPricePaid;
+    let discountAmount = 0;
+    let appliedOffer = null;
+    const now = new Date();
+    const dateFilter = [
+      { $or: [{ startDate: { $exists: false } }, { startDate: null }, { startDate: { $lte: now } }] },
+      { $or: [{ endDate: { $exists: false } }, { endDate: null }, { endDate: { $gte: now } }] },
+    ];
+
+    if (offerId && mongoose.Types.ObjectId.isValid(String(offerId))) {
+      appliedOffer = await Banner.findOne({
+        _id: offerId,
+        isActive: true,
+        $or: [{ salonId: slot.salonId }, { salonId: null }, { salonId: { $exists: false } }],
+        $and: dateFilter,
+      });
+    } else if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
+      const normalizedCode = promoCode.trim().toUpperCase();
+      const escaped = normalizedCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const candidates = await Banner.find({
+        isActive: true,
+        promoCode: new RegExp(`^${escaped}$`, 'i'),
+        $and: dateFilter,
+      }).sort({ createdAt: -1 });
+      appliedOffer =
+        candidates.find((b) => b.salonId && String(b.salonId) === String(slot.salonId)) ||
+        candidates.find((b) => !b.salonId) ||
+        null;
+      if (!appliedOffer) {
+        throw new AppError('Invalid or expired promo code', 400);
+      }
+    } else if (source === 'APP') {
+      // Auto-apply the best active salon-specific offer if one exists
+      appliedOffer = await Banner.findOne({
+        salonId: slot.salonId,
+        isActive: true,
+        discountPercentage: { $gt: 0 },
+        $and: dateFilter,
+      }).sort({ discountPercentage: -1, createdAt: -1 });
+    }
+
+    if (appliedOffer && Number(appliedOffer.discountPercentage) > 0) {
+      const pct = Math.max(0, Math.min(100, Number(appliedOffer.discountPercentage)));
+      discountAmount = Math.round((originalPrice * pct) / 100);
+      totalPricePaid = Math.max(0, originalPrice - discountAmount);
+    }
+
+    // --------------------------------
     // Step 4 — customer double-booking check
     // Guests have no account, so there is nothing to compare.
     // --------------------------------
@@ -311,6 +364,10 @@ const createAppointment = async ({
       startTime: slot.startTime,
       endTime: computedEndTime,
       pricePaid: totalPricePaid,
+      originalPrice,
+      discountAmount,
+      appliedPromoCode: appliedOffer?.promoCode || (promoCode ? String(promoCode).trim().toUpperCase() : null),
+      appliedOfferId: appliedOffer?._id || null,
       currency: primaryService.currency || 'INR',
       customerNotes: customerNotes || null,
       guests: guestCount,

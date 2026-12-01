@@ -167,6 +167,27 @@ const appointmentSchema = new mongoose.Schema(
       required: true
     },
 
+    originalPrice: {
+      type: Number,
+      default: null
+    },
+
+    discountAmount: {
+      type: Number,
+      default: 0
+    },
+
+    appliedPromoCode: {
+      type: String,
+      default: null
+    },
+
+    appliedOfferId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Banner',
+      default: null
+    },
+
     currency: {
       type: String,
       default: 'INR'

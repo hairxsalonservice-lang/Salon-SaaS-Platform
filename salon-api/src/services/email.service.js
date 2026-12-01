@@ -34,10 +34,66 @@ const createSmtpTransporter = () => {
   return null
 }
 
-// Initialize Transporter — uses Brevo HTTP API if BREVO_API_KEY exists, else falls back to SMTP / Mock
+// Initialize Transporter — uses ZeptoMail HTTP API if ZEPTOMAIL_TOKEN exists, else Brevo HTTP API, else SMTP / Mock
 const createTransporter = () => {
+  const zeptoToken = (process.env.ZEPTOMAIL_TOKEN || process.env.ZEPTOMAIL_API_KEY || '').trim()
+  const zeptoUrl = (process.env.ZEPTOMAIL_URL || 'https://api.zeptomail.in/v1.1/email').trim()
   const brevoApiKey = process.env.BREVO_API_KEY
   const smtpTransporter = createSmtpTransporter()
+
+  if (zeptoToken) {
+    return {
+      sendMail: async (mailOptions) => {
+        const sender = parseFromString(mailOptions.from)
+        const recipientList = Array.isArray(mailOptions.to) ? mailOptions.to : [mailOptions.to]
+        const authHeader = zeptoToken.startsWith('Zoho-enczapikey ')
+          ? zeptoToken
+          : `Zoho-enczapikey ${zeptoToken}`
+
+        try {
+          const response = await fetch(zeptoUrl, {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+              Authorization: authHeader,
+            },
+            body: JSON.stringify({
+              from: { address: sender.email, name: sender.name },
+              to: recipientList.map((email) => ({ email_address: { address: email } })),
+              subject: mailOptions.subject,
+              htmlbody: mailOptions.html,
+              ...(mailOptions.text ? { textbody: mailOptions.text } : {}),
+            }),
+          })
+
+          const data = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            const errDetail =
+              data?.error?.details?.[0]?.message ||
+              data?.error?.message ||
+              data?.message ||
+              `HTTP ${response.status}`
+            throw new Error(errDetail)
+          }
+
+          const messageId = data?.request_id || data?.data?.[0]?.message_id || `zeptomail-${Date.now()}`
+          console.log(`✅ [ZEPTOMAIL DISPATCH SUCCESS] MessageId: ${messageId} to ${mailOptions.to}`)
+          return { messageId }
+        } catch (apiError) {
+          const errMsg = apiError?.message || String(apiError)
+          console.error(`❌ [ZEPTOMAIL API ERROR] Failed to send to ${mailOptions.to}:`, errMsg)
+
+          if (smtpTransporter) {
+            console.log(`🔄 [EMAIL FALLBACK] Falling back to secondary SMTP for ${mailOptions.to}...`)
+            return await smtpTransporter.sendMail(mailOptions)
+          }
+
+          throw new Error(`ZeptoMail Dispatch Failed: ${errMsg}`)
+        }
+      },
+    }
+  }
 
   if (brevoApiKey) {
     return {

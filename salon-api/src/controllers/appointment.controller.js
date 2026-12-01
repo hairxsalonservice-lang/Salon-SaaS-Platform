@@ -68,7 +68,7 @@ const bookAppointment = async (req, res, next) => {
       );
     }
 
-    const { slotId, serviceId, serviceIds, customerNotes, guests } = req.body;
+    const { slotId, serviceId, serviceIds, customerNotes, guests, promoCode, offerId } = req.body;
     const { userId } = req.user;
 
     // Server-side counterpart to the app's verification gate: an unverified
@@ -133,6 +133,8 @@ const bookAppointment = async (req, res, next) => {
             : [],
       customerNotes,
       guests,
+      promoCode,
+      offerId,
       allowPastSlot: false,
       allowBookedByActor: true,
     });
