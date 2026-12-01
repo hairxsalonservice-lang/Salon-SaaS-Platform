@@ -2,17 +2,8 @@
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 
-// Dynamically determine API base URL
-const getBaseUrl = () => {
-  const useLocal = process.env.EXPO_PUBLIC_USE_LOCAL_API === "true";
-
-  // ── Production mode: use the deployed Railway API ──────────────────────────
-  if (!useLocal) {
-    const productionUrl = process.env.EXPO_PUBLIC_API_URL;
-    if (productionUrl) return productionUrl;
-  }
-
-  // ── Local development: auto-detect the host machine IP via Expo ────────────
+// Resolve the local development server URL (Expo host IP, DEV_API_URL, or localhost)
+const getLocalBaseUrl = () => {
   try {
     const hostUri =
       Constants?.expoConfig?.hostUri ||
@@ -33,11 +24,28 @@ const getBaseUrl = () => {
   }
 
   // Web & iOS fallback
-  return "http://localhost:6969/api/v1";
+  return process.env.EXPO_PUBLIC_DEV_API_URL || "http://localhost:6969/api/v1";
 };
 
-export const API_BASE_URL = getBaseUrl();
-console.log("API Base URL active:", API_BASE_URL);
+// Dynamically determine API base URL
+const getBaseUrl = () => {
+  const useLocal = process.env.EXPO_PUBLIC_USE_LOCAL_API === "true";
+
+  // ── Production mode: use the deployed Railway API ──────────────────────────
+  if (!useLocal) {
+    const productionUrl = process.env.EXPO_PUBLIC_API_URL;
+    if (productionUrl) return productionUrl;
+  }
+
+  return getLocalBaseUrl();
+};
+
+const LOCAL_DEV_BASE_URL = getLocalBaseUrl();
+let activeBaseUrl = getBaseUrl();
+
+export const API_BASE_URL = activeBaseUrl;
+export const getActiveApiBaseUrl = () => activeBaseUrl;
+console.log("API Base URL active:", activeBaseUrl);
 
 let userToken = null;
 let tokenRefreshHandler = null;
@@ -66,8 +74,21 @@ export const clearClientCache = () => {
   IN_FLIGHT_GET_REQUESTS.clear();
 };
 
+const isServerOfflineError = (error) => {
+  if (!error) return false;
+  if (
+    error.name === "AbortError" ||
+    error.message === "Network request failed" ||
+    error.message === "Network request timed out"
+  ) {
+    return true;
+  }
+  const status = Number(error.status);
+  return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 524);
+};
+
 async function executeRequest(endpoint, options = {}, retries = 1, isAuthRetry = false) {
-  const url = `${API_BASE_URL}${endpoint}`;
+  const url = `${activeBaseUrl}${endpoint}`;
   const startTime = typeof performance !== "undefined" ? performance.now() : Date.now();
   const startTimeISO = new Date().toISOString();
 
@@ -165,6 +186,22 @@ async function executeRequest(endpoint, options = {}, retries = 1, isAuthRetry =
     return data;
   } catch (error) {
     clearTimeout(timeoutId);
+
+    // In local dev/testing (__DEV__), if the remote server (Railway) is offline,
+    // automatically switch to the local salon-api server for this session and retry.
+    const isDevMode = typeof __DEV__ !== "undefined" && __DEV__;
+    if (
+      isDevMode &&
+      activeBaseUrl !== LOCAL_DEV_BASE_URL &&
+      isServerOfflineError(error)
+    ) {
+      console.warn(
+        `[API] Remote server offline (${error.status || error.message}). Switching to local server: ${LOCAL_DEV_BASE_URL}`
+      );
+      activeBaseUrl = LOCAL_DEV_BASE_URL;
+      CLIENT_GET_CACHE.clear();
+      return executeRequest(endpoint, options, 0, isAuthRetry);
+    }
 
     // Retry once on network-level failures (timeout / no connection),
     // but never on HTTP errors like 400/401/404
