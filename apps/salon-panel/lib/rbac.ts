@@ -14,6 +14,7 @@ export type AppPage =
   | "staff"
   | "leaves"
   | "gallery"
+  | "offers"
   | "attendance";
 
 // Which roles can access which pages
@@ -31,6 +32,7 @@ export const PAGE_ACCESS: Record<AppPage, UserRole[]> = {
   staff:         ["owner", "manager"],
   leaves:        ["owner", "manager", "staff"],
   gallery:       ["owner", "manager"],
+  offers:        ["owner", "manager"],
   attendance:    ["owner", "manager", "staff"],
 };
 

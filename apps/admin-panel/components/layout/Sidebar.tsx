@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   Image as ImageIcon,
 } from "lucide-react";
+import ThemeToggle from "@/components/theme/ThemeToggle";
 
 interface NavItem {
   path: string;
@@ -83,6 +84,7 @@ export default function Sidebar({ currentPath, name, email, onNavigate, onLogout
             <p className="text-[12px] font-medium text-white truncate">{name}</p>
             <p className="text-[10px] text-muted">Super Admin</p>
           </div>
+          <ThemeToggle className="text-muted hover:text-white transition-colors p-1" />
           <button onClick={onLogout} className="text-muted hover:text-danger transition-colors p-1">
             <LogOut size={14} />
           </button>

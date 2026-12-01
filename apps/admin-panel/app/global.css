@@ -2,6 +2,8 @@
 
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-ink:      #0f172a;
   --color-charcoal: #1e293b;
@@ -55,3 +57,153 @@ body {
   animation: growUp 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   transform-origin: bottom;
 }
+/* ============================================================
+   Dark theme
+   The admin panel uses a small set of neutral utilities, so the
+   dark palette is applied by remapping those utilities instead of
+   touching every component. Tinted status colors keep their hue
+   but become translucent surfaces.
+   ============================================================ */
+
+.dark body {
+  background-color: #0b1220;
+  color: #e2e8f0;
+}
+
+.dark ::-webkit-scrollbar-thumb { background: #334155; }
+
+/* Surfaces */
+.dark .bg-subtle { background-color: #0b1220; }
+.dark .bg-surface { background-color: #0f172a; }
+.dark .bg-white { background-color: #111827; }
+.dark .bg-white\/60 { background-color: rgba(17, 24, 39, 0.6); }
+.dark .bg-slate-50 { background-color: #0d1526; }
+.dark .bg-slate-50\/50 { background-color: rgba(13, 21, 38, 0.5); }
+.dark .bg-slate-50\/60 { background-color: rgba(13, 21, 38, 0.6); }
+.dark .bg-slate-50\/70 { background-color: rgba(13, 21, 38, 0.7); }
+.dark .bg-slate-50\/80 { background-color: rgba(13, 21, 38, 0.8); }
+.dark .bg-slate-100 { background-color: #1e293b; }
+.dark .bg-slate-100\/80 { background-color: rgba(30, 41, 59, 0.8); }
+.dark .bg-slate-200 { background-color: #334155; }
+.dark .bg-slate-200\/80 { background-color: rgba(51, 65, 85, 0.8); }
+.dark .bg-accent-lt { background-color: rgba(59, 130, 246, 0.15); }
+
+/* Text */
+.dark .text-ink { color: #f1f5f9; }
+.dark .text-slate { color: #cbd5e1; }
+.dark .text-slate-900 { color: #f1f5f9; }
+.dark .text-slate-800 { color: #e2e8f0; }
+.dark .text-slate-700 { color: #cbd5e1; }
+.dark .text-slate-600 { color: #a8b6c9; }
+.dark .text-slate-500 { color: #94a3b8; }
+.dark .text-slate-400 { color: #7c8ba1; }
+.dark .text-slate-300 { color: #64748b; }
+.dark .text-muted { color: #94a3b8; }
+.dark .text-muted\/40 { color: rgba(148, 163, 184, 0.4); }
+.dark .text-muted\/50 { color: rgba(148, 163, 184, 0.5); }
+
+/* Borders / dividers */
+.dark .border-border { border-color: #293548; }
+.dark .border-border\/60 { border-color: rgba(41, 53, 72, 0.6); }
+.dark .border-slate-100 { border-color: #1c2739; }
+.dark .border-slate-100\/80 { border-color: rgba(28, 39, 57, 0.8); }
+.dark .border-slate-200 { border-color: #293548; }
+.dark .border-slate-200\/60 { border-color: rgba(41, 53, 72, 0.6); }
+.dark .border-slate-200\/70 { border-color: rgba(41, 53, 72, 0.7); }
+.dark .border-slate-200\/80 { border-color: rgba(41, 53, 72, 0.8); }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #1c2739; }
+.dark .divide-border\/50 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(41, 53, 72, 0.5); }
+
+/* Tinted surfaces */
+.dark .bg-amber-50 { background-color: rgba(245, 158, 11, 0.12); }
+.dark .bg-blue-50 { background-color: rgba(59, 130, 246, 0.12); }
+.dark .bg-blue-50\/50 { background-color: rgba(59, 130, 246, 0.08); }
+.dark .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.12); }
+.dark .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.18); }
+.dark .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.12); }
+.dark .bg-indigo-50\/30 { background-color: rgba(99, 102, 241, 0.08); }
+.dark .bg-indigo-50\/40 { background-color: rgba(99, 102, 241, 0.1); }
+.dark .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.18); }
+.dark .bg-purple-50 { background-color: rgba(168, 85, 247, 0.12); }
+.dark .bg-purple-50\/50 { background-color: rgba(168, 85, 247, 0.08); }
+.dark .bg-rose-50 { background-color: rgba(244, 63, 94, 0.12); }
+.dark .bg-rose-50\/80 { background-color: rgba(244, 63, 94, 0.1); }
+.dark .bg-rose-100 { background-color: rgba(244, 63, 94, 0.18); }
+.dark .bg-red-50 { background-color: rgba(239, 68, 68, 0.12); }
+.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.18); }
+.dark .bg-teal-50 { background-color: rgba(20, 184, 166, 0.12); }
+
+/* Tinted text */
+.dark .text-amber-600 { color: #fbbf24; }
+.dark .text-amber-700 { color: #fbbf24; }
+.dark .text-amber-900 { color: #fcd34d; }
+.dark .text-blue-600 { color: #60a5fa; }
+.dark .text-blue-700 { color: #93c5fd; }
+.dark .text-emerald-500 { color: #34d399; }
+.dark .text-emerald-600 { color: #34d399; }
+.dark .text-emerald-700 { color: #6ee7b7; }
+.dark .text-indigo-500 { color: #818cf8; }
+.dark .text-indigo-600 { color: #818cf8; }
+.dark .text-indigo-700 { color: #a5b4fc; }
+.dark .text-indigo-800 { color: #c7d2fe; }
+.dark .text-indigo-900 { color: #e0e7ff; }
+.dark .text-purple-600 { color: #c084fc; }
+.dark .text-purple-700 { color: #d8b4fe; }
+.dark .text-rose-500 { color: #fb7185; }
+.dark .text-rose-600 { color: #fb7185; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .text-rose-800 { color: #fecdd3; }
+.dark .text-rose-900 { color: #ffe4e6; }
+.dark .text-red-400 { color: #f87171; }
+.dark .text-red-500 { color: #f87171; }
+.dark .text-red-600 { color: #fca5a5; }
+.dark .text-teal-600 { color: #2dd4bf; }
+.dark .text-teal-700 { color: #5eead4; }
+
+/* Tinted borders */
+.dark .border-amber-100,
+.dark .border-amber-200,
+.dark .border-amber-200\/80 { border-color: rgba(245, 158, 11, 0.28); }
+.dark .border-blue-100,
+.dark .border-blue-200,
+.dark .border-blue-200\/80 { border-color: rgba(59, 130, 246, 0.28); }
+.dark .border-emerald-100,
+.dark .border-emerald-200,
+.dark .border-emerald-200\/80 { border-color: rgba(16, 185, 129, 0.28); }
+.dark .border-indigo-100,
+.dark .border-indigo-200,
+.dark .border-indigo-200\/60,
+.dark .border-indigo-200\/80 { border-color: rgba(99, 102, 241, 0.28); }
+.dark .border-purple-100,
+.dark .border-purple-200\/80 { border-color: rgba(168, 85, 247, 0.28); }
+.dark .border-red-100,
+.dark .border-red-300 { border-color: rgba(239, 68, 68, 0.28); }
+.dark .border-rose-100,
+.dark .border-rose-200,
+.dark .border-rose-200\/70,
+.dark .border-rose-200\/80 { border-color: rgba(244, 63, 94, 0.28); }
+.dark .border-teal-100,
+.dark .border-teal-200\/80 { border-color: rgba(20, 184, 166, 0.28); }
+
+/* Hovers (must come after the base overrides to win the cascade) */
+.dark .hover\:bg-white\/5:hover { background-color: rgba(255, 255, 255, 0.05); }
+.dark .hover\:bg-white\/60:hover { background-color: rgba(255, 255, 255, 0.08); }
+.dark .hover\:bg-slate-50:hover { background-color: #172033; }
+.dark .hover\:bg-slate-50\/50:hover { background-color: rgba(23, 32, 51, 0.5); }
+.dark .hover\:bg-slate-100:hover { background-color: #26334a; }
+.dark .hover\:bg-slate-200:hover { background-color: #334155; }
+.dark .hover\:bg-emerald-100:hover { background-color: rgba(16, 185, 129, 0.22); }
+.dark .hover\:bg-indigo-50:hover { background-color: rgba(99, 102, 241, 0.16); }
+.dark .hover\:bg-indigo-50\/30:hover { background-color: rgba(99, 102, 241, 0.1); }
+.dark .hover\:bg-indigo-50\/40:hover { background-color: rgba(99, 102, 241, 0.12); }
+.dark .hover\:bg-indigo-100:hover { background-color: rgba(99, 102, 241, 0.22); }
+.dark .hover\:bg-red-100:hover { background-color: rgba(239, 68, 68, 0.22); }
+.dark .hover\:bg-rose-50:hover { background-color: rgba(244, 63, 94, 0.16); }
+.dark .hover\:bg-rose-100:hover { background-color: rgba(244, 63, 94, 0.22); }
+.dark .hover\:text-ink:hover { color: #f1f5f9; }
+.dark .hover\:text-slate-700:hover { color: #e2e8f0; }
+.dark .hover\:text-slate-800:hover { color: #f1f5f9; }
+.dark .hover\:text-slate-900:hover { color: #f1f5f9; }
+
+/* Keep the sidebar distinguishable from the page in dark mode */
+.dark aside.bg-ink { border-right: 1px solid rgba(255, 255, 255, 0.06); }

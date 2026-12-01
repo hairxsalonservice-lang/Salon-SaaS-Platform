@@ -28,6 +28,7 @@ import {
 import { getCached, setCache, invalidateCache } from "@/lib/cache";
 import type { StaffLeave, Staff, LeaveType, LeaveStatus } from "@/lib/api";
 
+const ALL_STAFF = "all";
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -111,6 +112,7 @@ export default function LeavesPage() {
   const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   const selfMode = !canManage;
+  const showAllStaff = canManage && selectedStaffId === ALL_STAFF;
 
   // Load staff list (managers/owners)
   useEffect(() => {
@@ -133,16 +135,17 @@ export default function LeavesPage() {
       .catch(() => {});
   }, [branchId, canManage]);
 
-  // Auto-select first staff member
+  // Default to showing all staff
   useEffect(() => {
     if (canManage && staffList.length > 0 && !selectedStaffId) {
-      setSelectedStaffId(staffList[0]._id);
+      setSelectedStaffId(ALL_STAFF);
     }
   }, [staffList, selectedStaffId, canManage]);
 
   const fetchLeaves = useCallback(async () => {
     if (!branchId && !selfMode) return;
     if (canManage && !selectedStaffId) return;
+    if (selectedStaffId === ALL_STAFF && staffList.length === 0) return;
 
     const cacheKey = `leaves_${branchId}_${selfMode ? "me" : selectedStaffId}_${includePast}`;
     const cached = getCached<StaffLeave[]>(cacheKey);
@@ -160,6 +163,19 @@ export default function LeavesPage() {
           params: { includePast: includePast || undefined },
         });
         list = data.data?.leaves || [];
+      } else if (selectedStaffId === ALL_STAFF) {
+        const results = await Promise.all(
+          staffList.map((s) =>
+            apiClient
+              .get(`/branches/${branchId}/staff/${s._id}/leaves`, {
+                params: { includePast: includePast || undefined },
+              })
+              .then(({ data }) => (data.data?.leaves || []) as StaffLeave[]),
+          ),
+        );
+        list = results
+          .flat()
+          .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
       } else {
         const { data } = await apiClient.get(
           `/branches/${branchId}/staff/${selectedStaffId}/leaves`,
@@ -174,7 +190,7 @@ export default function LeavesPage() {
     } finally {
       setLoading(false);
     }
-  }, [branchId, selectedStaffId, selfMode, includePast, canManage]);
+  }, [branchId, selectedStaffId, selfMode, includePast, canManage, staffList]);
 
   useEffect(() => {
     setLeaves([]);
@@ -324,6 +340,7 @@ export default function LeavesPage() {
                   onChange={(e) => setSelectedStaffId(e.target.value)}
                   className="w-full bg-white border border-slate-200/90 rounded-2xl pl-10 pr-8 py-2.5 text-xs font-bold text-slate-800 appearance-none focus:outline-none focus:border-[#0071e3] shadow-2xs cursor-pointer"
                 >
+                  <option value={ALL_STAFF}>All Staff</option>
                   {staffList.map((s) => (
                     <option key={s._id} value={s._id}>
                       {s.name} ({s.role?.name || "staff"})
@@ -450,7 +467,9 @@ export default function LeavesPage() {
               <div>
                 <h3 className="font-black text-sm text-slate-900">Leave Records</h3>
                 <p className="text-[11px] font-medium text-slate-500">
-                  {canManage && selectedStaffObj
+                  {canManage && showAllStaff
+                    ? "Showing leave records for all staff"
+                    : canManage && selectedStaffObj
                     ? `Showing leave records for ${selectedStaffObj.name}`
                     : "Showing your leave records"}
                 </p>
@@ -503,7 +522,9 @@ export default function LeavesPage() {
               </div>
               <h3 className="text-base font-extrabold text-slate-900">No leaves found</h3>
               <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                This staff member has no leave records yet.
+                {showAllStaff
+                  ? "None of the staff members have leave records yet."
+                  : "This staff member has no leave records yet."}
               </p>
               <button
                 onClick={() => {
@@ -523,6 +544,9 @@ export default function LeavesPage() {
                 <thead>
                   <tr className="border-b border-slate-200/80 bg-slate-50/80">
                     <th className="py-3.5 px-4 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 w-12 text-center">#</th>
+                    {showAllStaff && (
+                      <th className="py-3.5 px-5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Staff</th>
+                    )}
                     <th className="py-3.5 px-5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Date</th>
                     <th className="py-3.5 px-5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Leave Type</th>
                     <th className="py-3.5 px-5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Duration</th>
@@ -542,6 +566,12 @@ export default function LeavesPage() {
                       <td className="py-4 px-4 text-xs font-bold text-slate-400 text-center">
                         {index + 1}
                       </td>
+
+                      {showAllStaff && (
+                        <td className="py-4 px-5 text-xs font-extrabold text-slate-900">
+                          {staffList.find((s) => s._id === leave.staffId)?.name || "—"}
+                        </td>
+                      )}
 
                       <td className="py-4 px-5 text-xs font-extrabold text-slate-900">
                         <div>{coverageText(leave)}</div>
@@ -681,7 +711,9 @@ export default function LeavesPage() {
           <LeaveFormModal
             branchId={branchId}
             staffList={staffList}
-            defaultStaffId={selectedStaffId || staffList[0]?._id}
+            defaultStaffId={
+              selectedStaffId === ALL_STAFF ? staffList[0]?._id : selectedStaffId || staffList[0]?._id
+            }
             selfMode={selfMode}
             editing={editing}
             onSuccess={() => {

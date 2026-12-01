@@ -17,6 +17,7 @@ import {
   TrendingUp,
   ArrowRight,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import type { UserRole } from "@/lib/api";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -109,6 +110,7 @@ export default function DashboardPage() {
   const [yesterdayRevenue, setYesterdayRevenue] = useState<number>(0);
   const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+  const [refreshing, setRefreshing] = useState(false);
 
   // Prevent overlapping refreshes (socket bursts used to fire several full
   // dashboard reloads at once).
@@ -194,6 +196,15 @@ export default function DashboardPage() {
     fetchDashboard();
   }, [fetchDashboard]);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchDashboard({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchDashboard]);
+
   // Realtime updates via WebSocket
   useEffect(() => {
     const branchId = user?.branchId || null;
@@ -256,9 +267,22 @@ export default function DashboardPage() {
               Here's your salon performance overview.
             </p>
           </div>
-          <div className="hidden sm:flex items-center gap-2 bg-white rounded-xl border border-slate-200/80 px-3 py-1.5 shadow-2xs">
-            <Clock size={13} className="text-slate-400" />
-            <span className="text-[11px] font-bold text-slate-700">Updated {lastUpdated || "Just now"}</span>
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2 bg-white rounded-xl border border-slate-200/80 px-3 py-1.5 shadow-2xs">
+              <Clock size={13} className="text-slate-400" />
+              <span className="text-[11px] font-bold text-slate-700">Updated {lastUpdated || "Just now"}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              title="Refresh dashboard"
+              aria-label="Refresh dashboard"
+              className="flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/80 rounded-xl px-3 py-1.5 shadow-2xs text-[11px] font-bold transition-colors disabled:opacity-60"
+            >
+              <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
           </div>
         </div>
 

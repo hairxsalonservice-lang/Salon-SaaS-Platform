@@ -17,6 +17,7 @@ import {
   KeyRound,
   Image as ImageIcon,
   Fingerprint,
+  Tag,
 } from "lucide-react";
 import type { UserRole } from "@/lib/api";
 import { type AppPage, PAGE_ACCESS } from "@/lib/rbac";
@@ -47,6 +48,7 @@ const NAV_ITEMS: NavItem[] = [
   { page: "leaves",        label: "Leaves",         icon: CalendarOff,     group: "manage" },
   { page: "branches",      label: "Branches",       icon: GitBranch,       group: "manage" },
   { page: "gallery",       label: "Gallery",        icon: ImageIcon,       group: "manage" },
+  { page: "offers",        label: "Offers",         icon: Tag,             group: "manage" },
   { page: "reports",       label: "Reports",        icon: BarChart3,       group: "manage" },
   { page: "notifications", label: "Notifications",  icon: Bell,            group: "other" },
 ];
