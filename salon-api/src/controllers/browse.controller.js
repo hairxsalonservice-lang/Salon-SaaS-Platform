@@ -10,17 +10,17 @@ const parsePagination = require('../utils/pagination')
 const dayjs = require('dayjs')
 const { getCache, setCache, delCache, delCachePattern } = require('../services/cache.service')
 const { isBranchOpen } = require('../utils/salonStatus')
+const { normalizeCitySlug, getCityAliases, buildCityRegex } = require('../utils/city')
 
 function createCityQuery(cleanCity) {
   if (!cleanCity) return null
-  const escaped = cleanCity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const aliasPattern = escaped.replace(/berhampur|brahmapur/gi, '(berhampur|brahmapur)')
-  const regex = new RegExp(`^${aliasPattern}`, 'i')
+  const slug = normalizeCitySlug(cleanCity) || cleanCity.toLowerCase().trim()
+  const aliases = getCityAliases(slug)
+  const regex = buildCityRegex(slug)
   return {
     $or: [
-      { citySlug: cleanCity },
-      { citySlug: regex },
-      { 'address.city': regex }
+      { citySlug: { $in: aliases } },
+      ...(regex ? [{ citySlug: regex }, { 'address.city': regex }] : [])
     ]
   }
 }
@@ -337,12 +337,27 @@ const getInitialLoad = async (req, res, next) => {
 // GET /api/v1/browse/salons
 // public — search by name, city
 // ================================
+const haversineKm = (lat1, lng1, lat2, lng2) => {
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const R = 6371
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))
+}
+
 const browseSalons = async (req, res, next) => {
   try {
     const { search, city, category } = req.query
+    const userLat = parseFloat(req.query.lat)
+    const userLng = parseFloat(req.query.lng)
+    const hasCoords = Number.isFinite(userLat) && Number.isFinite(userLng)
     const { page, limit, skip } = parsePagination(req.query, 10, 100)
     const cacheCity = city ? city.split(',')[0].trim().toLowerCase() : null
-    const cacheKey = `salons:list:${search || 'all'}:${cacheCity || 'all'}:${category || 'all'}:${page}:${limit}`
+    const coordKey = hasCoords ? `${userLat.toFixed(3)},${userLng.toFixed(3)}` : 'none'
+    const cacheKey = `salons:list:${search || 'all'}:${cacheCity || 'all'}:${category || 'all'}:${coordKey}:${page}:${limit}`
 
     const cached = await getCache(cacheKey)
     if (cached) {
@@ -419,12 +434,12 @@ const browseSalons = async (req, res, next) => {
 
     const branchFilter = { isActive: true }
     if (filter._id) branchFilter.salonId = filter._id
-    if (cacheCity) branchFilter.citySlug = cacheCity
+    if (cacheCity) Object.assign(branchFilter, createCityQuery(cacheCity))
 
     const [salons, total, branchCounts, branches] = await Promise.all([
       Salon.find(filter)
         .populate('owner', 'name')
-        .select('name description contactEmail contactPhone logo coverImage images rating')
+        .select('publicId name description contactEmail contactPhone logo coverImage images rating')
         .skip(skip)
         .limit(parseInt(limit))
         .lean(),
@@ -475,16 +490,56 @@ const browseSalons = async (req, res, next) => {
       const minPaise = minPriceBySalon[sid]
       const startingPrice = minPaise ? Math.round(minPaise / 100) : null
       const ratingInfo = resolveSalonRating(s, ratingMap)
+      const salonBranches = branchesBySalon[sid] || []
+
+      let distance = null
+      if (hasCoords) {
+        let minKm = Infinity
+        for (const b of salonBranches) {
+          const coords = b?.address?.coordinates
+          const bLat = Number(coords?.lat ?? coords?.latitude)
+          const bLng = Number(coords?.lng ?? coords?.longitude)
+          if (Number.isFinite(bLat) && Number.isFinite(bLng)) {
+            const km = haversineKm(userLat, userLng, bLat, bLng)
+            if (km < minKm) minKm = km
+          }
+        }
+        if (Number.isFinite(minKm)) {
+          distance = Math.round(minKm * 100) / 100
+        }
+      }
+
       return {
         ...s,
         rating: ratingInfo,
         totalReviews: ratingInfo.totalReviews,
         reviewsCount: ratingInfo.totalReviews,
         branchCount: branchCountMap[sid] || 0,
-        branches: branchesBySalon[sid] || [],
+        branches: salonBranches,
         minServicePrice: startingPrice,
-        startingPrice: startingPrice
+        startingPrice: startingPrice,
+        ...(hasCoords ? { distance } : {})
       }
+    })
+
+    salonsWithBranches.sort((a, b) => {
+      const ratingA = a.rating?.avgScore || 0
+      const ratingB = b.rating?.avgScore || 0
+      if (ratingB !== ratingA) return ratingB - ratingA
+
+      const reviewsA = a.totalReviews || 0
+      const reviewsB = b.totalReviews || 0
+      if (reviewsB !== reviewsA) return reviewsB - reviewsA
+
+      if (hasCoords) {
+        const distA = typeof a.distance === 'number' ? a.distance : Infinity
+        const distB = typeof b.distance === 'number' ? b.distance : Infinity
+        if (distA !== distB) return distA - distB
+      }
+
+      const priceA = typeof a.startingPrice === 'number' ? a.startingPrice : Infinity
+      const priceB = typeof b.startingPrice === 'number' ? b.startingPrice : Infinity
+      return priceA - priceB
     })
 
     const resultData = {
@@ -517,14 +572,35 @@ const getSalonPublic = async (req, res, next) => {
   try {
     const { salonId } = req.params
     const cacheKey = `salon:detail:${salonId}`
+    const shouldBypassCache = req.query.fresh === '1'
 
-    const cached = await getCache(cacheKey)
+    // React Native can attach conditional request headers from an older detail
+    // response. A share refresh needs an actual JSON body (including a newly
+    // backfilled publicId), never a body-less 304 response.
+    if (shouldBypassCache) {
+      delete req.headers['if-none-match']
+      delete req.headers['if-modified-since']
+      res.set('Cache-Control', 'no-store')
+    }
+
+    const cached = shouldBypassCache ? null : await getCache(cacheKey)
     if (cached) {
       return res.status(200).json({ success: true, cached: true, data: cached })
     }
 
-    const salon = await Salon.findOne({ _id: salonId, isActive: true, deactivatedByAdmin: { $ne: true } })
-      .select('name description contactEmail contactPhone logo coverImage images rating')
+    const normalizedSalonId = String(salonId || '').trim().toUpperCase()
+    const isPublicId = /^SAL-\d{1,12}$/.test(normalizedSalonId)
+    const isObjectId = mongoose.Types.ObjectId.isValid(salonId)
+    if (!isPublicId && !isObjectId) {
+      return next(new AppError('Salon not found', 404))
+    }
+
+    const salon = await Salon.findOne({
+      ...(isPublicId ? { publicId: normalizedSalonId } : { _id: salonId }),
+      isActive: true,
+      deactivatedByAdmin: { $ne: true },
+    })
+      .select('publicId name description contactEmail contactPhone logo coverImage images rating')
       .lean()
 
     if (!salon) {
@@ -534,7 +610,7 @@ const getSalonPublic = async (req, res, next) => {
     const ratingMap = await getRatingsMapForSalons([salon._id])
     const ratingInfo = resolveSalonRating(salon, ratingMap)
 
-    const branches = await Branch.find({ salonId, isActive: true, deactivatedByAdmin: { $ne: true } })
+    const branches = await Branch.find({ salonId: salon._id, isActive: true, deactivatedByAdmin: { $ne: true } })
       .select('name address contactPhone contactEmail workingHours slotDurationMinutes')
       .lean()
 
@@ -579,7 +655,7 @@ const browseBranches = async (req, res, next) => {
     const filter = { isActive: true, deactivatedByAdmin: { $ne: true } }
 
     if (cacheCity) {
-      filter.citySlug = cacheCity
+      Object.assign(filter, createCityQuery(cacheCity))
     }
 
     if (search) {
