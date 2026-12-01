@@ -356,8 +356,8 @@ export default function LandingPage() {
             ].map((s, i) => (
               <div key={i} className={`reveal reveal-delay-${i + 1} relative group`}>
                 <div
-                  className="text-[72px] font-black leading-none tracking-tighter transition-colors duration-300 dark:opacity-40"
-                  style={{ color: `${s.color}20` }}
+                  className="text-[72px] font-black leading-none tracking-tighter transition-opacity duration-300 opacity-[0.32] dark:opacity-[0.55]"
+                  style={{ color: s.color }}
                 >
                   {s.step}
                 </div>
