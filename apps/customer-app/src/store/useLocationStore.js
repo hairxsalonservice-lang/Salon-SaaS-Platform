@@ -77,9 +77,11 @@ export const useLocationStore = create((set, get) => ({
       if (saved && saved.trim()) {
         const cleaned = cleanCityName(saved);
         set({ selectedCity: cleaned });
-        return cleaned;
       }
-      await get().detectCurrentLocation();
+      const currentLoc = get().locationDetails;
+      if (!currentLoc || !Number.isFinite(currentLoc.latitude) || !Number.isFinite(currentLoc.longitude)) {
+        await get().detectCurrentLocation();
+      }
       return get().selectedCity;
     } catch (err) {
       console.warn("[LocationStore] Init failed:", err.message);

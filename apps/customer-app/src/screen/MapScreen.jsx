@@ -151,6 +151,10 @@ export default function MapScreen({ navigate, isActive = false }) {
       setLoadError(null);
       try {
         const params = { city: cleanCity, limit: 100, bypassCache: true };
+        if (Number.isFinite(gpsLat) && Number.isFinite(gpsLng)) {
+          params.lat = gpsLat;
+          params.lng = gpsLng;
+        }
         if (effectiveCategory) params.category = effectiveCategory;
         const res = await browseService.getSalons(params);
         let list = [];
@@ -170,7 +174,7 @@ export default function MapScreen({ navigate, isActive = false }) {
     }
     loadSalons();
     return () => { isMounted = false; };
-  }, [cleanCity, isCityLive, effectiveCategory, reloadKey]);
+  }, [cleanCity, isCityLive, effectiveCategory, reloadKey, gpsLat, gpsLng]);
 
   const activeFilterCount = useMemo(() => {
     return [
@@ -379,13 +383,15 @@ export default function MapScreen({ navigate, isActive = false }) {
               <Text style={styles.locationAreaText} numberOfLines={1}>{locationSubtitle}</Text>
             </View>
           </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.notificationBtn}
-            onPress={() => navigate && navigate("NotificationCenter")}
-          >
-            <Ionicons name="notifications-outline" size={20} color={iconColor} />
-          </TouchableOpacity>
+          {isCityLive && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={styles.notificationBtn}
+              onPress={() => navigate && navigate("NotificationCenter")}
+            >
+              <Ionicons name="notifications-outline" size={20} color={iconColor} />
+            </TouchableOpacity>
+          )}
         </View>
 
         {isCityLive && (

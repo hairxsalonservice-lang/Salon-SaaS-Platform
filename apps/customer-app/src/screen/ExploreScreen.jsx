@@ -30,10 +30,11 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => getStyles(isDark, theme), [isDark, theme]);
   const selectedCity = useLocationStore((state) => state.selectedCity);
+  const locationDetails = useLocationStore((state) => state.locationDetails);
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const LIVE_CITIES = ["brahmapur", "bhubaneswar"];
-  const isCityEmpty = selectedCity && !LIVE_CITIES.includes(selectedCity.toLowerCase());
+  const isCityEmpty = selectedCity && !LIVE_CITIES.includes(cleanCityName(selectedCity).toLowerCase());
 
   const initialSearch = routeParams?.search || "";
   const [searchQuery, setSearchQuery] = useState(initialSearch);
@@ -77,6 +78,10 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
         limit: 50,
         bypassCache: true,
       };
+      if (Number.isFinite(locationDetails?.latitude) && Number.isFinite(locationDetails?.longitude)) {
+        params.lat = locationDetails.latitude;
+        params.lng = locationDetails.longitude;
+      }
       const res = await browseService.getSalons(params);
       let list = [];
       if (Array.isArray(res?.data?.data?.salons)) list = res.data.data.salons;
@@ -94,7 +99,7 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
     } finally {
       if (reqId === requestIdRef.current) setLoading(false);
     }
-  }, [selectedCity]);
+  }, [selectedCity, locationDetails?.latitude, locationDetails?.longitude]);
 
   const loadHistory = async () => {
     try {

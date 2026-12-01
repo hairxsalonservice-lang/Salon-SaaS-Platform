@@ -1,5 +1,5 @@
 // src/screen/homeScreen.jsx
-import React, { useEffect, useState, useCallback, memo } from "react";
+import React, { useEffect, useState, useCallback, useRef, memo } from "react";
 import {
   ScrollView,
   View,
@@ -10,8 +10,10 @@ import {
   RefreshControl,
   Dimensions,
   Platform,
+  Animated,
 } from "react-native";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { C, S, FS, FW, FF, R, TYPO, PLATFORM_RADIUS, PLATFORM_SPACING, getPlatformCardStyle } from "../theme";
 import { useTheme } from "../context/ThemeContext";
 import { triggerHaptic } from "../theme/appleMotion";
@@ -61,6 +63,35 @@ const SalonVerticalList = memo(({ salons, onSalonPress, styles }) => (
   </View>
 ));
 
+const BANNER_AUTO_ADVANCE_MS = 4500;
+
+const BannerDot = memo(({ active, activeColor, inactiveColor }) => {
+  const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: active ? 1 : 0,
+      tension: 120,
+      friction: 14,
+      useNativeDriver: false,
+    }).start();
+  }, [active, progress]);
+
+  return (
+    <Animated.View
+      style={{
+        height: 6,
+        borderRadius: 3,
+        width: progress.interpolate({ inputRange: [0, 1], outputRange: [6, 20] }),
+        backgroundColor: progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [inactiveColor, activeColor],
+        }),
+      }}
+    />
+  );
+});
+
 const GLOBAL_SALON_CACHE = {};
 const GLOBAL_BANNER_CACHE = {};
 
@@ -71,6 +102,58 @@ function getSalonRating(s) {
     return s.rating.avgScore || s.rating.average || s.rating.score || s.rating.avg || 4.8;
   }
   return s.avgScore || s.avgRating || 4.8;
+}
+
+const FALLBACK_BANNER_IMAGE =
+  "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?q=80&w=1000&fit=crop&fm=jpg";
+
+function getSalonReviewCount(s) {
+  if (!s) return 0;
+  const r = typeof s.rating === "object" && s.rating !== null ? s.rating : null;
+  const count = s.totalReviews ?? s.reviewCount ?? s.reviewsCount ?? r?.totalReviews ?? r?.reviewsCount ?? r?.count ?? 0;
+  return Number.isFinite(Number(count)) ? Number(count) : 0;
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function getSalonDistance(s, userLocation = null) {
+  if (!s) return Infinity;
+  const raw = s.distance ?? s.distanceKm;
+  const num = typeof raw === "string" ? parseFloat(raw) : Number(raw);
+  if (Number.isFinite(num) && num >= 0) return num;
+
+  const uLat = Number(userLocation?.latitude);
+  const uLng = Number(userLocation?.longitude);
+  if (!Number.isFinite(uLat) || !Number.isFinite(uLng)) return Infinity;
+
+  const branches = Array.isArray(s.branches) ? s.branches : [];
+  let minKm = Infinity;
+  for (const b of branches) {
+    const coords = b?.address?.coordinates || b?.coordinates;
+    const bLat = Number(coords?.lat ?? coords?.latitude);
+    const bLng = Number(coords?.lng ?? coords?.longitude);
+    if (Number.isFinite(bLat) && Number.isFinite(bLng)) {
+      const km = haversineKm(uLat, uLng, bLat, bLng);
+      if (km < minKm) minKm = km;
+    }
+  }
+  return minKm;
+}
+
+function getSalonStartingPrice(s) {
+  if (!s) return Infinity;
+  const raw = s.startingPrice ?? s.minServicePrice ?? s.serviceSummary?.priceRange?.min;
+  const num = typeof raw === "string" ? parseFloat(raw.replace(/[^0-9.]/g, "")) : Number(raw);
+  return Number.isFinite(num) && num >= 0 ? num : Infinity;
 }
 
 function sanitizeImageUrl(url) {
@@ -95,6 +178,7 @@ function HomeScreen({ navigate, onScroll }) {
   const palette = React.useMemo(() => getPalette(theme, isDark), [theme, isDark]);
   const { user, isAuthenticated } = useAuth();
   const selectedCity = useLocationStore((state) => state.selectedCity);
+  const locationDetails = useLocationStore((state) => state.locationDetails);
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const initLocation = useLocationStore((state) => state.initLocation);
   const detectCurrentLocation = useLocationStore((state) => state.detectCurrentLocation);
@@ -103,6 +187,7 @@ function HomeScreen({ navigate, onScroll }) {
   const initialBanners = GLOBAL_BANNER_CACHE[initialCleanCity] || [];
   const [salons, setSalons] = useState(initialSalons);
   const [banners, setBanners] = useState(initialBanners);
+  const [failedBannerImgs, setFailedBannerImgs] = useState({});
   const [loading, setLoading] = useState(initialSalons.length === 0);
 
   // Restore cached banners from disk storage on startup for immediate display
@@ -130,46 +215,118 @@ function HomeScreen({ navigate, onScroll }) {
   const [permissionLoading, setPermissionLoading] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
-  // Filter salons to only show those with > 3 stars rating
+  // Filter > 3 stars and sort by: highest rating -> review count -> nearest distance -> lowest starting price
   const topRatedSalons = React.useMemo(() => {
-    return (salons || []).filter((s) => getSalonRating(s) > 3.0);
-  }, [salons]);
+    return (salons || [])
+      .filter((s) => getSalonRating(s) > 3.0)
+      .sort((a, b) => {
+        const ratingDiff = getSalonRating(b) - getSalonRating(a);
+        if (ratingDiff !== 0) return ratingDiff;
+
+        const reviewDiff = getSalonReviewCount(b) - getSalonReviewCount(a);
+        if (reviewDiff !== 0) return reviewDiff;
+
+        const distDiff = getSalonDistance(a, locationDetails) - getSalonDistance(b, locationDetails);
+        if (distDiff !== 0) return distDiff;
+
+        return getSalonStartingPrice(a) - getSalonStartingPrice(b);
+      });
+  }, [salons, locationDetails]);
 
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const bannerScrollRef = React.useRef(null);
+  const bannerIndexRef = React.useRef(0);
+  const bannerAutoTimerRef = React.useRef(null);
+  const bannerLoopResetRef = React.useRef(null);
 
   const displayBanners = React.useMemo(() => {
     return Array.isArray(banners) ? banners : [];
   }, [banners]);
 
-  useEffect(() => {
-    if (!displayBanners || displayBanners.length <= 1) return;
-
-    const screenWidth = Dimensions.get("window").width;
-    const interval = setInterval(() => {
-      setActiveBannerIndex((prevIndex) => {
-        const nextIndex = (prevIndex + 1) % displayBanners.length;
-        if (bannerScrollRef.current) {
-          bannerScrollRef.current.scrollTo({
-            x: nextIndex * screenWidth,
-            animated: true,
-          });
-        }
-        return nextIndex;
-      });
-    }, 3500);
-
-    return () => clearInterval(interval);
+  // Duplicate the first banner at the end so auto-advance can always move
+  // forward, instead of scrolling backwards through every slide to wrap.
+  const bannerSlides = React.useMemo(() => {
+    if (displayBanners.length <= 1) return displayBanners;
+    return [...displayBanners, displayBanners[0]];
   }, [displayBanners]);
 
-  const handleBannerScroll = useCallback((event) => {
-    const contentOffsetX = event.nativeEvent.contentOffset.x;
-    const screenWidth = Dimensions.get("window").width;
-    const newIndex = Math.round(contentOffsetX / screenWidth);
-    if (newIndex >= 0 && newIndex < displayBanners.length) {
-      setActiveBannerIndex(newIndex);
+  const setBannerIndex = useCallback((index) => {
+    bannerIndexRef.current = index;
+    setActiveBannerIndex(index);
+  }, []);
+
+  const clearBannerAutoAdvance = useCallback(() => {
+    if (bannerAutoTimerRef.current) {
+      clearTimeout(bannerAutoTimerRef.current);
+      bannerAutoTimerRef.current = null;
     }
-  }, [displayBanners.length]);
+  }, []);
+
+  const scheduleBannerAutoAdvance = useCallback(() => {
+    clearBannerAutoAdvance();
+    if (displayBanners.length <= 1) return;
+
+    bannerAutoTimerRef.current = setTimeout(() => {
+      const screenWidth = Dimensions.get("window").width;
+      const nextSlide = bannerIndexRef.current + 1;
+      setBannerIndex(nextSlide % displayBanners.length);
+      bannerScrollRef.current?.scrollTo({ x: nextSlide * screenWidth, animated: true });
+      scheduleBannerAutoAdvance();
+    }, BANNER_AUTO_ADVANCE_MS);
+  }, [clearBannerAutoAdvance, displayBanners.length, setBannerIndex]);
+
+  const resetBannerLoop = useCallback(() => {
+    if (!bannerScrollRef.current) return;
+    setBannerIndex(0);
+    bannerScrollRef.current.scrollTo({ x: 0, animated: false });
+  }, [setBannerIndex]);
+
+  const handleBannerScroll = useCallback(
+    (event) => {
+      if (displayBanners.length === 0) return;
+      const screenWidth = Dimensions.get("window").width;
+      const rawIndex = Math.round(event.nativeEvent.contentOffset.x / screenWidth);
+
+      if (rawIndex >= 0) {
+        const normalizedIndex = rawIndex % displayBanners.length;
+        if (normalizedIndex !== bannerIndexRef.current) {
+          setBannerIndex(normalizedIndex);
+        }
+      }
+
+      // After settling on the duplicated first banner, jump back without animating.
+      if (bannerLoopResetRef.current) clearTimeout(bannerLoopResetRef.current);
+      if (rawIndex >= displayBanners.length) {
+        bannerLoopResetRef.current = setTimeout(resetBannerLoop, 120);
+      }
+    },
+    [displayBanners.length, resetBannerLoop, setBannerIndex]
+  );
+
+  const handleBannerDragStart = useCallback(() => {
+    clearBannerAutoAdvance();
+  }, [clearBannerAutoAdvance]);
+
+  const handleBannerInteractionEnd = useCallback(
+    (event) => {
+      handleBannerScroll(event);
+      scheduleBannerAutoAdvance();
+    },
+    [handleBannerScroll, scheduleBannerAutoAdvance]
+  );
+
+  useEffect(() => {
+    if (bannerIndexRef.current >= displayBanners.length) {
+      setBannerIndex(0);
+      bannerScrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
+    scheduleBannerAutoAdvance();
+
+    return () => {
+      clearBannerAutoAdvance();
+      if (bannerLoopResetRef.current) clearTimeout(bannerLoopResetRef.current);
+    };
+  }, [displayBanners, scheduleBannerAutoAdvance, clearBannerAutoAdvance, setBannerIndex]);
 
   useEffect(() => {
     let active = true;
@@ -304,7 +461,12 @@ function HomeScreen({ navigate, onScroll }) {
     try {
       setLoadError(null);
       if (!silent && !hasCachedData) setLoading(true);
-      const res = await browseService.getSalons({ city: cleanCity, limit: 100, bypassCache: true });
+      const salonParams = { city: cleanCity, limit: 100, bypassCache: true };
+      if (Number.isFinite(locationDetails?.latitude) && Number.isFinite(locationDetails?.longitude)) {
+        salonParams.lat = locationDetails.latitude;
+        salonParams.lng = locationDetails.longitude;
+      }
+      const res = await browseService.getSalons(salonParams);
       const salonList = res.data?.salons || (Array.isArray(res.data) ? res.data : []);
       salonCacheRef.current[cleanCity] = salonList;
       GLOBAL_SALON_CACHE[cleanCity] = salonList;
@@ -347,7 +509,7 @@ function HomeScreen({ navigate, onScroll }) {
         setRefreshing(false);
       }
     }
-  }, [selectedCity, isAuthenticated]);
+  }, [selectedCity, isAuthenticated, locationDetails?.latitude, locationDetails?.longitude]);
 
   useEffect(() => {
     loadData(false);
@@ -398,6 +560,7 @@ function HomeScreen({ navigate, onScroll }) {
   const handleLocationClose = useCallback(() => setLocationModalVisible(false), []);
   const handleLocationClick = useCallback(() => setLocationModalVisible(true), []);
   const handleSearchSubmit = useCallback((term) => { if (navigate) navigate("Explore", { search: term }); }, [navigate]);
+  const isComingSoon = !loading && !loadError && salons.length === 0;
 
   return (
     <View style={styles.screen}>
@@ -421,17 +584,21 @@ function HomeScreen({ navigate, onScroll }) {
               <Text style={styles.headerSubtitleText}>Your beauty destination</Text>
             </View>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.headerBellBtn} onPress={() => navigate && navigate("NotificationCenter")}>
-            <Ionicons name="notifications-outline" size={22} color={palette.ink} />
-            {unreadCount > 0 ? <View style={styles.headerBellBadge} /> : null}
-          </TouchableOpacity>
+          {!isComingSoon && (
+            <TouchableOpacity style={styles.headerBellBtn} onPress={() => navigate && navigate("NotificationCenter")}>
+              <Ionicons name="notifications-outline" size={22} color={palette.ink} />
+              {unreadCount > 0 ? <View style={styles.headerBellBadge} /> : null}
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* SEARCH BAR */}
-        <TouchableOpacity style={styles.searchBar} onPress={handleSearchClick} activeOpacity={0.8}>
-          <Ionicons name="search-outline" size={18} color={palette.muted} />
-          <Text style={styles.searchPlaceholder}>Search salons, services…</Text>
-        </TouchableOpacity>
+        {!isComingSoon && (
+          <TouchableOpacity style={styles.searchBar} onPress={handleSearchClick} activeOpacity={0.8}>
+            <Ionicons name="search-outline" size={18} color={palette.muted} />
+            <Text style={styles.searchPlaceholder}>Search salons, services…</Text>
+          </TouchableOpacity>
+        )}
 
         {/* HERO BANNER & CATEGORIES — Only shown when salons are available */}
         {!loading && (salons.length === 0 || loadError) ? null : (
@@ -443,12 +610,16 @@ function HomeScreen({ navigate, onScroll }) {
                   ref={bannerScrollRef}
                   horizontal
                   pagingEnabled
+                  bounces={false}
                   showsHorizontalScrollIndicator={false}
                   onScroll={handleBannerScroll}
+                  onScrollBeginDrag={handleBannerDragStart}
+                  onScrollEndDrag={handleBannerInteractionEnd}
+                  onMomentumScrollEnd={handleBannerInteractionEnd}
                   scrollEventThrottle={16}
                   decelerationRate="fast"
                 >
-                  {displayBanners.map((banner, idx) => {
+                  {bannerSlides.map((banner, idx) => {
                     const screenWidth = Dimensions.get("window").width;
                     const cardWidth = screenWidth - 32;
                     const titleText = banner.title || "";
@@ -461,49 +632,134 @@ function HomeScreen({ navigate, onScroll }) {
                     const tagText = banner.tag || banner.eyebrow || "";
                     const ctaText = banner.ctaText || "Book Now";
 
+                    const bannerKey = banner._id || banner.id || String(idx);
                     const rawImg = banner.imageUrl || banner.image || banner.photoUrl;
-                    const bannerImgUri = sanitizeImageUrl(rawImg) || "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?q=80&w=1000&fit=crop&fm=jpg";
+                    const sanitizedImg = sanitizeImageUrl(rawImg);
+                    const bannerImgUri =
+                      sanitizedImg && !failedBannerImgs[bannerKey]
+                        ? sanitizedImg
+                        : FALLBACK_BANNER_IMAGE;
 
                     return (
-                      <View key={banner._id || idx} style={{ width: screenWidth, alignItems: "center" }}>
+                      <View key={`banner-${idx}`} style={{ width: screenWidth, alignItems: "center" }}>
                         <TouchableOpacity
                           activeOpacity={0.92}
                           onPress={() => handleBannerPress(banner)}
                           style={[
                             styles.heroBannerContainer,
-                            { width: cardWidth, marginBottom: 0, marginHorizontal: 0 },
+                            {
+                              width: cardWidth,
+                              height: 200,
+                              marginBottom: 0,
+                              marginHorizontal: 0,
+                              position: "relative",
+                              borderWidth: 1,
+                              borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.06)",
+                            },
                           ]}
                         >
-                          <View style={styles.heroBannerImageWrap}>
-                            <Image
-                              source={{ uri: bannerImgUri }}
-                              style={StyleSheet.absoluteFillObject}
-                              contentFit="cover"
-                              cachePolicy="memory-disk"
-                              priority="high"
-                            />
-                            {/* Dark gradient scrim so text is always legible */}
-                            <View style={styles.heroBannerOverlay}>
-                              <View style={styles.heroBannerContent}>
-                                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginBottom: 4 }}>
-                                  {tagText ? <Text style={styles.heroEyebrow}>{tagText}</Text> : null}
-                                  {banner.promoCode ? (
-                                    <View style={styles.promoCodeBadge}>
-                                      <Ionicons name="pricetag" size={10} color={C.textLight} style={{ marginRight: 3 }} />
-                                      <Text style={styles.promoCodeBadgeText}>Code: {banner.promoCode}</Text>
-                                    </View>
-                                  ) : null}
-                                </View>
-                                {titleText ? <Text style={styles.heroTitle}>{titleText}</Text> : null}
-                                {subText ? <Text style={styles.heroSubtitle}>{subText}</Text> : null}
+                          <Image
+                            source={{ uri: bannerImgUri }}
+                            style={{ position: "absolute", top: 0, left: 0, width: cardWidth, height: 200 }}
+                            contentFit="cover"
+                            cachePolicy="memory-disk"
+                            priority="high"
+                            onError={(e) => {
+                              if (sanitizedImg && !failedBannerImgs[bannerKey]) {
+                                console.warn("Banner image failed to load:", sanitizedImg, e?.error);
+                                setFailedBannerImgs((prev) => ({ ...prev, [bannerKey]: true }));
+                              }
+                            }}
+                          />
+                          {/* Subtle bottom-only gradient scrim matching SalonCard */}
+                          <LinearGradient
+                            colors={["transparent", "rgba(0, 0, 0, 0.18)", "rgba(0, 0, 0, 0.72)"]}
+                            locations={[0, 0.45, 1]}
+                            style={{
+                              position: "absolute",
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              zIndex: 2,
+                              padding: 16,
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            {/* Top Eyebrow: Salon name + Discount badge */}
+                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                                {banner.salonName ? (
+                                  <>
+                                    <Ionicons name="storefront-outline" size={12} color="rgba(255,255,255,0.9)" style={{ marginRight: 5 }} />
+                                    <Text
+                                      style={[styles.heroEyebrow, { fontSize: 11, letterSpacing: 1 }]}
+                                      numberOfLines={1}
+                                    >
+                                      {banner.salonName.toUpperCase()}
+                                    </Text>
+                                  </>
+                                ) : tagText ? (
+                                  <Text style={styles.heroEyebrow} numberOfLines={1}>{tagText}</Text>
+                                ) : null}
+                              </View>
 
-                                <View style={styles.heroBookBtn}>
-                                  <Text style={styles.heroBookBtnText}>{ctaText}</Text>
-                                  <Ionicons name="arrow-forward" size={16} color={C.textLight} style={{ marginLeft: 6 }} />
+                              {banner.discountPercentage ? (
+                                <View
+                                  style={{
+                                    backgroundColor: "rgba(255, 255, 255, 0.18)",
+                                    borderWidth: 1,
+                                    borderColor: "rgba(255, 255, 255, 0.28)",
+                                    paddingHorizontal: 9,
+                                    paddingVertical: 3,
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  <Text style={styles.promoCodeBadgeText}>{banner.discountPercentage}% OFF</Text>
                                 </View>
+                              ) : null}
+                            </View>
+
+                            {/* Main Content: Full-width Title, Subtitle & CTA Row */}
+                            <View>
+                              {titleText ? (
+                                <Text style={[styles.heroTitle, { fontSize: 21, lineHeight: 25, marginBottom: 4 }]} numberOfLines={1}>
+                                  {titleText}
+                                </Text>
+                              ) : null}
+                              {subText ? (
+                                <Text style={[styles.heroSubtitle, { fontSize: 12.5, lineHeight: 17, marginBottom: 12, maxWidth: "88%" }]} numberOfLines={2}>
+                                  {subText}
+                                </Text>
+                              ) : null}
+
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                                <View style={[styles.heroBookBtn, { paddingHorizontal: 16, paddingVertical: 8 }]}>
+                                  <Text style={[styles.heroBookBtnText, { fontSize: 13 }]}>{ctaText}</Text>
+                                  <Ionicons name="arrow-forward" size={14} color={C.textLight} style={{ marginLeft: 6 }} />
+                                </View>
+
+                                {banner.promoCode ? (
+                                  <View
+                                    style={{
+                                      borderWidth: 1,
+                                      borderStyle: "dashed",
+                                      borderColor: "rgba(255, 255, 255, 0.45)",
+                                      backgroundColor: "rgba(0, 0, 0, 0.35)",
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 6,
+                                      borderRadius: 16,
+                                      flexDirection: "row",
+                                      alignItems: "center",
+                                    }}
+                                  >
+                                    <Ionicons name="pricetag-outline" size={11} color={palette.primary} style={{ marginRight: 4 }} />
+                                    <Text style={styles.promoCodeBadgeText}>{banner.promoCode}</Text>
+                                  </View>
+                                ) : null}
                               </View>
                             </View>
-                          </View>
+                          </LinearGradient>
                         </TouchableOpacity>
                       </View>
                     );
@@ -512,12 +768,11 @@ function HomeScreen({ navigate, onScroll }) {
                 {displayBanners.length > 1 && (
                   <View style={styles.bannerDots}>
                     {displayBanners.map((_, i) => (
-                      <View
+                      <BannerDot
                         key={i}
-                        style={[
-                          styles.dot,
-                          i === activeBannerIndex ? styles.dotActive : styles.dotInactive,
-                        ]}
+                        active={i === activeBannerIndex}
+                        activeColor={palette.primary}
+                        inactiveColor={isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.12)"}
                       />
                     ))}
                   </View>
@@ -778,19 +1033,6 @@ function buildStyles(theme, isDark) {
       marginTop: 12,
       gap: 6,
     },
-    dot: {
-      height: 6,
-      borderRadius: 3,
-    },
-    dotActive: {
-      width: 20,
-      backgroundColor: p.primary,
-    },
-    dotInactive: {
-      width: 6,
-      backgroundColor: isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.12)",
-    },
-
     // Hero banner — ImageBackground handles cross-platform image + content stacking
     heroBannerContainer: {
       marginHorizontal: 16,
@@ -805,13 +1047,14 @@ function buildStyles(theme, isDark) {
       height: "100%",
       position: "relative",
     },
-    // Overlay is now a normal flex child inside ImageBackground — no z-index needed
+    // Overlay sits absolutely over the full-bleed Image
     heroBannerOverlay: {
-      flex: 1,
+      ...StyleSheet.absoluteFillObject,
+      zIndex: 2,
       backgroundColor: isDark ? "rgba(0, 0, 0, 0.55)" : "rgba(0, 0, 0, 0.35)",
       justifyContent: "space-between",
       padding: 16,
-      paddingBottom: 14,
+      paddingVertical: 14,
     },
     heroBannerContent: {
       flex: 1,
@@ -855,8 +1098,8 @@ function buildStyles(theme, isDark) {
     heroSubtitle: {
       fontSize: 12,
       color: "rgba(255, 255, 255, 0.88)",
-      lineHeight: 18,
-      marginBottom: 16,
+      lineHeight: 17,
+      marginBottom: 12,
       textShadowColor: "rgba(0,0,0,0.5)",
       textShadowOffset: { width: 0, height: 1 },
       textShadowRadius: 3,

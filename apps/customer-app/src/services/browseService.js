@@ -41,6 +41,19 @@ export const browseService = {
     } catch (e) {}
   },
 
+  getSalonOffers: async (salonId) => {
+    if (!salonId) return { data: [] };
+    return await apiClient.get(`/banners/salon/${salonId}`, { bypassCache: true });
+  },
+
+  validateOffer: async ({ promoCode, salonId, totalAmount }) => {
+    return await apiClient.post("/banners/validate", {
+      promoCode,
+      salonId,
+      totalAmount,
+    });
+  },
+
   getSalons: async (params = {}) => {
     const { bypassCache, ...restParams } = params;
     const queryParams = resolveCityParam(restParams);
@@ -49,8 +62,9 @@ export const browseService = {
     return await apiClient.get(endpoint, { bypassCache });
   },
 
-  getSalonById: async (salonId) => {
-    const res = await apiClient.get(`/browse/salons/${salonId}`);
+  getSalonById: async (salonId, { bypassCache = false } = {}) => {
+    const endpoint = `/browse/salons/${salonId}${bypassCache ? "?fresh=1" : ""}`;
+    const res = await apiClient.get(endpoint, { bypassCache });
     if (res?.data) {
       SALON_MEMORY_CACHE.set(salonId, res);
     }

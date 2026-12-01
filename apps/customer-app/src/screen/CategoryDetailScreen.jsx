@@ -119,6 +119,7 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const selectedCity = useLocationStore((state) => state.selectedCity) || "Brahmapur";
+  const locationDetails = useLocationStore((state) => state.locationDetails);
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -156,7 +157,12 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
         const cleanCity = cleanCityName(selectedCity);
         // The API matches the service's stored category (hair, skin, spa, ...), not the display label
         const apiCategory = API_CATEGORY[categoryName.toLowerCase()] || categoryName.toLowerCase();
-        const res = await browseService.getSalons({ city: cleanCity, category: apiCategory, limit: 100, bypassCache: true });
+        const params = { city: cleanCity, category: apiCategory, limit: 100, bypassCache: true };
+        if (Number.isFinite(locationDetails?.latitude) && Number.isFinite(locationDetails?.longitude)) {
+          params.lat = locationDetails.latitude;
+          params.lng = locationDetails.longitude;
+        }
+        const res = await browseService.getSalons(params);
         const fetched = res.data?.salons || (Array.isArray(res.data) ? res.data : []);
         if (isMounted) setSalons(fetched.map(normalizeSalon));
       } catch (err) {
@@ -171,7 +177,7 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
     }
     loadSalons();
     return () => { isMounted = false; };
-  }, [selectedCity, categoryName, reloadKey]);
+  }, [selectedCity, categoryName, reloadKey, locationDetails?.latitude, locationDetails?.longitude]);
 
   const filteredSalons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

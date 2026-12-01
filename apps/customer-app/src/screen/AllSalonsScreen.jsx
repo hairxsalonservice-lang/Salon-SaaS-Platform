@@ -64,6 +64,7 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const selectedCity = useLocationStore((state) => state.selectedCity);
+  const locationDetails = useLocationStore((state) => state.locationDetails);
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const initLocation = useLocationStore((state) => state.initLocation);
 
@@ -154,6 +155,10 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
     setError(null);
     try {
       const params = { city: cleanCityName(selectedCity), limit: FETCH_LIMIT };
+      if (Number.isFinite(locationDetails?.latitude) && Number.isFinite(locationDetails?.longitude)) {
+        params.lat = locationDetails.latitude;
+        params.lng = locationDetails.longitude;
+      }
       if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
       if (effectiveCategory) params.category = effectiveCategory;
 
@@ -179,7 +184,7 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
         setRefreshing(false);
       }
     }
-  }, [selectedCity, debouncedSearch, effectiveCategory]);
+  }, [selectedCity, debouncedSearch, effectiveCategory, locationDetails?.latitude, locationDetails?.longitude]);
 
   useEffect(() => {
     fetchSalons(false);

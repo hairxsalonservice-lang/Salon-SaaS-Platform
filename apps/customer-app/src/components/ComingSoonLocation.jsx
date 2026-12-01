@@ -64,7 +64,7 @@ function ComingSoonLocation({
           scaleTo={0.95}
           hapticType="medium"
         >
-          <Ionicons name="location" size={18} color={C.textLight} style={{ marginRight: 8 }} />
+          <Ionicons name="location" size={18} color={isDark ? C.bg : C.textLight} style={{ marginRight: 8 }} />
           <Text style={styles.changeLocBtnText}>Change Location</Text>
         </AppleTouchable>
       )}
@@ -85,7 +85,7 @@ function ComingSoonLocation({
                 <Ionicons
                   name="navigate-outline"
                   size={12}
-                  color={isDark ? C.muted : C.textSecondary}
+                  color={C.textSecondary}
                   style={{ marginRight: 4 }}
                 />
                 <Text style={styles.quickCityText}>{c}</Text>
@@ -158,7 +158,7 @@ function getStyles(theme, isDark) {
       fontFamily: FONT_FAMILY.serif,
       fontSize: 23,
       fontFamily: "Oswald_700Bold",
-      color: isDark ? C.lifted : C.ink,
+      color: C.ink,
       textAlign: "center",
       lineHeight: 30,
       marginBottom: 10,
@@ -169,7 +169,7 @@ function getStyles(theme, isDark) {
     descriptionText: {
       fontSize: 13.5,
       lineHeight: 21,
-      color: C.mutedSoft,
+      color: isDark ? C.textSecondary : C.mutedSoft,
       textAlign: "center",
       marginBottom: 24,
       maxWidth: 320,
@@ -192,7 +192,7 @@ function getStyles(theme, isDark) {
     changeLocBtnText: {
       fontSize: 14,
       fontFamily: "Oswald_700Bold",
-      color: C.textLight,
+      color: isDark ? C.bg : C.textLight,
       letterSpacing: 0.2,
     },
     quickCitiesSection: {
@@ -206,7 +206,7 @@ function getStyles(theme, isDark) {
       fontSize: 10.5,
       fontFamily: "Oswald_700Bold",
       letterSpacing: 0.8,
-      color: isDark ? C.mutedSoft : C.muted,
+      color: C.muted,
       marginBottom: 12,
     },
     quickCitiesRow: {
@@ -228,7 +228,7 @@ function getStyles(theme, isDark) {
     quickCityText: {
       fontSize: 12,
       fontFamily: "Oswald_600SemiBold",
-      color: isDark ? C.border : C.textSecondary,
+      color: C.textSecondary,
     },
   });
 }

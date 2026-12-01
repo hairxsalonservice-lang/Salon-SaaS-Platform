@@ -312,9 +312,9 @@ export default function LocationPickerModal({
           {!search && recentSearches.length > 0 ? (
             <View style={styles.sectionContainer}>
               <Text style={styles.eyebrow}>RECENT SEARCHES</Text>
-              {recentSearches.map((place) => (
+              {recentSearches.map((place, idx) => (
                 <TouchableOpacity
-                  key={place.id || place.name}
+                  key={`recent_${place.id || place.name}_${idx}`}
                   style={styles.cityCard}
                   onPress={() => handleLocationSelect(place)}
                   activeOpacity={0.8}
@@ -337,9 +337,9 @@ export default function LocationPickerModal({
             <View style={styles.sectionContainer}>
               <Text style={styles.eyebrow}>SEARCH RESULTS</Text>
               {searchResults.length > 0 ? (
-                searchResults.map((place) => (
+                searchResults.map((place, idx) => (
                   <TouchableOpacity
-                    key={place.id}
+                    key={`search_${place.id || place.name}_${idx}`}
                     style={styles.cityCard}
                     onPress={() => handleLocationSelect(place)}
                     activeOpacity={0.8}
