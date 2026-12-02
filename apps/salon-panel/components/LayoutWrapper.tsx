@@ -205,7 +205,7 @@ export default function LayoutWrapper({
 
       {!hideSidebar && user ? (
         <div className={`${collapsed ? "lg:ml-[68px]" : "lg:ml-[240px]"} flex flex-col h-screen overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}>
-          <BranchTopBar />
+          <BranchTopBar onOpenMenu={() => setSidebarOpen(true)} />
           {adminBlock.blocked && (
             <div className="bg-danger/5 border-b border-danger/20 px-6 py-4">
               <div className="flex items-start gap-3">

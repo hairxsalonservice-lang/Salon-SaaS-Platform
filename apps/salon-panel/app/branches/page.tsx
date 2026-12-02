@@ -35,6 +35,8 @@ import { getCached, setCache, invalidateCache } from "@/lib/cache";
 interface Branch {
   _id: string;
   name: string;
+  branchCode?: string;
+  ownerCode?: string;
   address: {
     street: string;
     city: string;
@@ -320,10 +322,15 @@ export default function BranchesPage() {
                     </div>
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-black text-lg text-slate-900 tracking-tight truncate">
                           {b.name}
                         </h3>
+                        {b.branchCode && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200/80">
+                            {b.branchCode}
+                          </span>
+                        )}
                         <span
                           className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${
                             b.isActive
@@ -591,6 +598,8 @@ function BranchDrawer({
         <div className="bg-slate-50 border border-slate-200/60 rounded-2xl p-4 space-y-3 mb-6 text-xs">
           {[
             ["Status", b.isActive ? "Active" : "Inactive"],
+            ...(b.branchCode ? [["Branch Code", b.branchCode]] : []),
+            ...(b.ownerCode ? [["Owner Code", b.ownerCode]] : []),
             ["Address", `${b.address.street}, ${b.address.city}, ${b.address.state} – ${b.address.pincode}`],
             ["Phone", b.contactPhone],
             ["Email", b.contactEmail || "—"],

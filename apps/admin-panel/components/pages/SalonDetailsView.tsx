@@ -29,7 +29,7 @@ interface Salon {
   _id: string;
   name: string;
   description?: string;
-  owner?: { _id: string; name: string; email: string; phone?: string } | null;
+  owner?: { _id: string; name: string; email: string; phone?: string; ownerCode?: string } | null;
   contactEmail?: string;
   contactPhone?: string;
   isActive: boolean;
@@ -41,6 +41,8 @@ interface Salon {
 interface Branch {
   _id: string;
   name: string;
+  branchCode?: string;
+  ownerCode?: string;
   address?: { street?: string; city?: string; state?: string; pincode?: string };
   contactPhone?: string;
   contactEmail?: string;
@@ -316,9 +318,14 @@ export default function SalonDetailsView({
               <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider block mb-1">
                 Owner Account
               </span>
-              <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
+              <p className="font-extrabold text-slate-900 flex items-center gap-1.5 flex-wrap">
                 <User size={13} className="text-slate-400" />
                 {salon.owner?.name || "—"}
+                {salon.owner?.ownerCode && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700">
+                    {salon.owner.ownerCode}
+                  </span>
+                )}
               </p>
               {salon.owner?.email && (
                 <p className="text-[10px] text-slate-400 mt-0.5">{salon.owner.email}</p>
@@ -466,8 +473,13 @@ export default function SalonDetailsView({
                 <div key={b._id} className="p-6 hover:bg-slate-50/50 transition-colors">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 flex-wrap">
                         <h3 className="text-sm font-extrabold text-slate-900">{b.name}</h3>
+                        {b.branchCode && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                            {b.branchCode}
+                          </span>
+                        )}
                         <span
                           className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${
                             isBranchActive

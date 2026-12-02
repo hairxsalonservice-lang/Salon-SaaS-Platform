@@ -8,19 +8,25 @@ import { selectBranch } from "@/store/slices/authSlice";
 import { fetchBranches } from "@/lib/branchCache";
 import { defer } from "@/lib/defer";
 import { getUnreadCount } from "@/api/services/notificationService";
-import { MapPin, ChevronDown, Check, AlertCircle, Bell } from "lucide-react";
+import { MapPin, ChevronDown, Check, AlertCircle, Bell, Menu } from "lucide-react";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 
 interface BranchOption {
   _id: string;
   name: string;
+  branchCode?: string;
+  ownerCode?: string;
   isActive?: boolean;
   deactivatedByAdmin?: boolean;
   adminDeactivationReason?: string;
   address?: { city: string; state: string };
 }
 
-export default function BranchTopBar() {
+interface BranchTopBarProps {
+  onOpenMenu?: () => void;
+}
+
+export default function BranchTopBar({ onOpenMenu }: BranchTopBarProps) {
   const router = useRouter();
   const dispatch = useDispatch();
   const { user, salon, selectedBranch } = useSelector((state: RootState) => state.auth);
@@ -123,27 +129,41 @@ export default function BranchTopBar() {
     return () => clearInterval(interval);
   }, []);
 
-  if (role !== "owner" && role !== "manager") return null;
-  if (!selectedBranch && branches.length === 0) return null;
+  const showBranchSelector =
+    (role === "owner" || role === "manager") && (Boolean(selectedBranch) || branches.length > 0);
 
   return (
-    <div className="relative">
-      <div className="h-11 bg-white/80 backdrop-blur-xl border-b border-[#d2d2d7]/40 px-5 flex items-center justify-between">
-        <button
-          onClick={() => setOpen(!open)}
-          className="flex items-center gap-2 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
-        >
-          <MapPin size={14} className="text-[#0071e3]" />
-          <span className="font-semibold text-[#1d1d1f]">
-            {selectedBranch?.name || "Select Branch"}
-          </span>
+    <div className={`relative ${showBranchSelector ? "" : "lg:hidden"}`}>
+      <div className="h-11 bg-white/80 backdrop-blur-xl border-b border-[#d2d2d7]/40 px-4 sm:px-5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {onOpenMenu && (
+            <button
+              type="button"
+              onClick={onOpenMenu}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-[#1d1d1f] hover:bg-black/5 transition-colors shrink-0"
+            >
+              <Menu size={18} />
+            </button>
+          )}
+          {showBranchSelector ? (
+            <button
+              onClick={() => setOpen(!open)}
+              className="flex items-center gap-2 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors min-w-0"
+            >
+              <MapPin size={14} className="text-[#0071e3] shrink-0" />
+              <span className="font-semibold text-[#1d1d1f] truncate">
+                {selectedBranch?.name || "Select Branch"}
+              </span>
           {selectedBranch && selectedBranch.isActive === false && (
             <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-[#ff3b30]/10 text-[#ff3b30]">
               Inactive
             </span>
           )}
-          <ChevronDown size={13} className={`text-[#aeaeb2] transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          <ChevronDown size={13} className={`text-[#aeaeb2] transition-transform duration-200 shrink-0 ${open ? "rotate-180" : ""}`} />
         </button>
+          ) : null}
+        </div>
 
         <div className="flex items-center gap-3">
           <span className="text-[11px] font-medium text-[#86868b] hidden md:inline">
@@ -216,6 +236,11 @@ export default function BranchTopBar() {
                       <p className={`text-[12px] font-medium ${isSelected ? "text-[#0071e3]" : "text-[#1d1d1f]"}`}>
                         {b.name}
                       </p>
+                      {b.branchCode && (
+                        <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-black/5 text-[#6e6e73]">
+                          {b.branchCode}
+                        </span>
+                      )}
                       {isBranchInactive && (
                         <span className="text-[8px] font-semibold px-1.5 py-0.5 rounded-full bg-[#ff3b30]/10 text-[#ff3b30]">
                           Inactive

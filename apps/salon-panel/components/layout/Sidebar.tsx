@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   Fingerprint,
   Tag,
+  X,
 } from "lucide-react";
 import type { UserRole } from "@/lib/api";
 import { type AppPage, PAGE_ACCESS } from "@/lib/rbac";
@@ -210,6 +211,14 @@ export default function Sidebar({
                   size={14}
                   className="text-[#aeaeb2] hover:text-[#1d1d1f] transition-colors p-1 rounded-md hover:bg-[#f5f5f7]"
                 />
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close navigation menu"
+                  className="lg:hidden text-[#aeaeb2] hover:text-[#1d1d1f] transition-colors p-1 rounded-md hover:bg-[#f5f5f7]"
+                >
+                  <X size={16} />
+                </button>
                 <button
                   onClick={onToggleCollapse}
                   className="hidden lg:flex text-[#aeaeb2] hover:text-[#1d1d1f] transition-colors p-1 rounded-md hover:bg-[#f5f5f7]"
