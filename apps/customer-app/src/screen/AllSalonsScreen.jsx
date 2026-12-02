@@ -241,7 +241,7 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
           <Ionicons name="search-outline" size={20} color={C.muted} style={{ marginRight: 10 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search salons by name..."
+            placeholder="Search salons by name or code (HX-...)..."
             placeholderTextcolor={C.muted}
             value={search}
             onChangeText={setSearch}

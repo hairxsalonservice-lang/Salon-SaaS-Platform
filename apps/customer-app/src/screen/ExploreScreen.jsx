@@ -179,7 +179,7 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
             <TextInput
               ref={inputRef}
               style={[styles.searchInput, { color: theme.ink }]}
-              placeholder="Search by salon name, area or service..."
+              placeholder="Search by salon name, area, service or code (HX-...)..."
               placeholderTextColor={theme.muted}
               value={searchQuery}
               onChangeText={setSearchQuery}

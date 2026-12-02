@@ -937,6 +937,13 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
                 <Text style={styles.verifiedText}>Verified</Text>
               </View>
             ) : null}
+            {(selectedBranch?.branchCode || salonData?.owner?.ownerCode) ? (
+              <View style={[styles.verifiedBadge, { backgroundColor: theme.surfaceAlt || "rgba(0,0,0,0.06)", marginLeft: 6 }]}>
+                <Text style={[styles.verifiedText, { color: theme.textSecondary }]}>
+                  {selectedBranch?.branchCode || salonData?.owner?.ownerCode}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <Text style={styles.salonName} numberOfLines={2}>
