@@ -242,8 +242,8 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   useEffect(() => {
     Animated.spring(barAnim, {
       toValue: selectedServices.length > 0 ? 1 : 0,
-      tension: 65,
-      friction: 9,
+      tension: 90,
+      friction: 14,
       useNativeDriver: true,
     }).start();
   }, [selectedServices.length, barAnim]);
@@ -251,7 +251,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   useEffect(() => {
     Animated.timing(compactHeaderAnim, {
       toValue: showCompactHeader ? 1 : 0,
-      duration: 180,
+      duration: 220,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
@@ -674,21 +674,20 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
     }
 
     tabIndicatorProgress.value = withSpring(nextIdx, {
-      damping: 24,
-      stiffness: 300,
+      damping: 26,
+      stiffness: 280,
       mass: 0.65,
     });
 
-    tabContentOpacity.value = 0.2;
-    tabContentTranslateX.value = direction * 18;
+    tabContentOpacity.value = 0.65;
+    tabContentTranslateX.value = direction * 12;
     tabContentOpacity.value = withTiming(1, {
-      duration: 240,
+      duration: 220,
       easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
-    tabContentTranslateX.value = withSpring(0, {
-      damping: 26,
-      stiffness: 320,
-      mass: 0.6,
+    tabContentTranslateX.value = withTiming(0, {
+      duration: 220,
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
 
     setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
@@ -1231,30 +1230,6 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
               </View>
             ) : null}
 
-            {hasAddress ? (
-              <TouchableOpacity
-                style={[styles.infoCard, styles.locationCard]}
-                onPress={handleGetDirections}
-                activeOpacity={0.82}
-                accessibilityRole="button"
-                accessibilityLabel={`Get directions to ${branchLabel || salonData?.name || "the salon"}`}
-              >
-                <View style={styles.softIcon}>
-                  <Ionicons name="location-outline" size={16} color={theme.primaryActive} />
-                </View>
-                <View style={styles.infoCopy}>
-                  <Text style={styles.infoTitle}>{branchLabel}</Text>
-                  {addressParts.street ? (
-                    <Text style={styles.infoDetail}>{addressParts.street}</Text>
-                  ) : null}
-                  {addressParts.cityLine ? (
-                    <Text style={styles.infoDetail}>{addressParts.cityLine}</Text>
-                  ) : null}
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={theme.mutedSoft} style={styles.infoChevron} />
-              </TouchableOpacity>
-            ) : null}
-
             <View style={styles.hoursCard}>
               <View style={styles.hoursHead}>
                 <Text style={styles.hoursTitle}>Opening hours</Text>
@@ -1337,25 +1312,6 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
                 </TouchableOpacity>
               ) : null}
             </View>
-
-            {phoneNumber ? (
-              <TouchableOpacity
-                style={styles.infoCard}
-                onPress={handleCallSalon}
-                activeOpacity={0.82}
-                accessibilityRole="button"
-                accessibilityLabel={`Call ${salonData?.name || "the salon"}`}
-              >
-                <View style={styles.softIcon}>
-                  <Ionicons name="call-outline" size={16} color={theme.primaryActive} />
-                </View>
-                <View style={styles.infoCopy}>
-                  <Text style={styles.infoTitle}>Call the salon</Text>
-                  <Text style={styles.infoDetail}>{formatPhoneDisplay(phoneNumber)}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={theme.mutedSoft} style={styles.infoChevron} />
-              </TouchableOpacity>
-            ) : null}
 
             <View style={styles.aboutFooterSpace} />
           </View>
@@ -2000,49 +1956,49 @@ function getStyles(theme, isDark) {
 
     // About
     aboutPage: {
-      paddingHorizontal: 16,
-      paddingTop: 17,
+      paddingHorizontal: 18,
+      paddingTop: 20,
     },
     sectionKicker: {
-      fontSize: 13.5,
+      fontSize: 11,
       fontFamily: FF.bodySemiBold,
-      letterSpacing: 1.5,
+      letterSpacing: 1.4,
       textTransform: "uppercase",
       color: theme.primaryActive,
     },
     aboutLead: {
-      marginTop: 7,
-      fontSize: 11.5,
-      lineHeight: 21,
+      marginTop: 8,
+      fontSize: 14.5,
+      lineHeight: 22,
       fontFamily: FF.body,
       color: theme.body,
     },
     aboutBlock: {
-      marginTop: 20,
+      marginTop: 22,
     },
     smallLabel: {
       fontSize: 11,
       fontFamily: FF.bodySemiBold,
-      letterSpacing: 1.4,
+      letterSpacing: 1.3,
       textTransform: "uppercase",
       color: theme.muted,
     },
     specialityWrap: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 6,
-      marginTop: 9,
+      gap: 8,
+      marginTop: 10,
     },
     specialityChip: {
-      height: 30,
-      paddingHorizontal: 13,
+      height: 32,
+      paddingHorizontal: 14,
       borderRadius: 999,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
     },
     specialityText: {
-      fontSize: 13.5,
+      fontSize: 12.5,
       fontFamily: FF.bodyMedium,
       color: theme.body,
     },
@@ -2052,41 +2008,42 @@ function getStyles(theme, isDark) {
       justifyContent: "space-between",
     },
     galleryLink: {
-      fontSize: 10,
-      fontFamily: FF.bodyMedium,
+      fontSize: 13,
+      fontFamily: FF.bodySemiBold,
       color: theme.primaryActive,
     },
     galleryScroll: {
-      marginTop: 8,
-      marginHorizontal: -16,
+      marginTop: 10,
+      marginHorizontal: -18,
     },
     galleryContent: {
-      paddingHorizontal: 16,
-      gap: 8,
+      paddingHorizontal: 18,
+      gap: 10,
     },
     galleryPhoto: {
-      width: 175,
-      height: 94,
-      borderRadius: 16,
+      width: 164,
+      height: 112,
+      borderRadius: 18,
       backgroundColor: theme.surfaceStrong,
     },
     infoCard: {
-      marginTop: 12,
+      marginTop: 4,
       flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 10,
-      paddingVertical: 14,
-      paddingHorizontal: 15,
-      borderRadius: 20,
-      backgroundColor: isDark ? "#141416" : "#F6F5F7",
+      alignItems: "center",
+      gap: 14,
+      paddingVertical: 16,
+      paddingHorizontal: 0,
+      backgroundColor: "transparent",
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.hairlineSoft,
     },
     locationCard: {
-      marginTop: 16,
+      marginTop: 24,
     },
     softIcon: {
-      width: 33,
-      height: 33,
-      borderRadius: 10,
+      width: 40,
+      height: 40,
+      borderRadius: 999,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: pinkTint,
@@ -2094,18 +2051,17 @@ function getStyles(theme, isDark) {
     infoCopy: {
       flex: 1,
       minWidth: 0,
-      paddingTop: 1,
     },
     infoTitle: {
-      fontSize: 13,
-      lineHeight: 21,
+      fontSize: 15,
+      lineHeight: 20,
       fontFamily: FF.display,
       color: theme.ink,
     },
     infoDetail: {
-      marginTop: 3,
-      fontSize: 15,
-      lineHeight: 21,
+      marginTop: 2,
+      fontSize: 13,
+      lineHeight: 19,
       fontFamily: FF.body,
       color: theme.muted,
     },
@@ -2113,31 +2069,31 @@ function getStyles(theme, isDark) {
       alignSelf: "center",
     },
     hoursCard: {
-      marginTop: 12,
-      borderRadius: 20,
-      backgroundColor: isDark ? "#141416" : "#F6F5F7",
-      overflow: "hidden",
+      marginTop: 22,
+      paddingTop: 16,
+      paddingBottom: 6,
+      backgroundColor: "transparent",
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.hairlineSoft,
     },
     hoursHead: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingTop: 12,
-      paddingHorizontal: 13,
-      paddingBottom: 9,
+      paddingBottom: 10,
     },
     hoursTitle: {
-      fontSize: 12,
+      fontSize: 15,
       fontFamily: FF.display,
       color: theme.ink,
     },
     statusChip: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      paddingHorizontal: 7,
-      paddingVertical: 3,
-      borderRadius: 5,
+      gap: 5,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 999,
     },
     statusChipOpen: {
       backgroundColor: isDark ? "rgba(74,222,128,0.14)" : C.successBg,
@@ -2146,54 +2102,51 @@ function getStyles(theme, isDark) {
       backgroundColor: isDark ? "rgba(248,113,113,0.14)" : C.crimsonTint,
     },
     statusChipDot: {
-      width: 4,
-      height: 4,
-      borderRadius: 2,
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
     },
     statusChipText: {
-      fontSize: 13,
-      fontFamily: FF.bodyMedium,
+      fontSize: 11.5,
+      fontFamily: FF.bodySemiBold,
       letterSpacing: 0.2,
     },
     hoursRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: 13,
-      paddingVertical: 10,
-      borderTopWidth: 1,
-      borderTopColor: theme.hairlineSoft,
+      paddingHorizontal: 4,
+      paddingVertical: 9,
     },
     hoursRowToday: {
       backgroundColor: pinkTint,
-      borderTopColor: pinkLine,
-      borderBottomWidth: 1,
-      borderBottomColor: pinkLine,
+      paddingHorizontal: 10,
+      borderRadius: 12,
     },
     dayLeft: {
       flexDirection: "row",
       alignItems: "center",
     },
     dayName: {
-      fontSize: 12,
+      fontSize: 13.5,
       fontFamily: FF.bodySemiBold,
       color: theme.ink,
     },
     todayPill: {
-      marginLeft: 6,
-      paddingHorizontal: 5,
+      marginLeft: 8,
+      paddingHorizontal: 7,
       paddingVertical: 2,
-      borderRadius: 4,
+      borderRadius: 999,
       backgroundColor: pinkTintStrong,
     },
     todayPillText: {
-      fontSize: 24,
+      fontSize: 9.5,
       fontFamily: FF.display,
-      letterSpacing: 0.35,
+      letterSpacing: 0.4,
       color: theme.primaryActive,
     },
     hoursTime: {
-      fontSize: 12,
+      fontSize: 13.5,
       fontFamily: FF.bodyMedium,
       color: theme.ink,
     },
