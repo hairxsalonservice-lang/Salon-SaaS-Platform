@@ -122,7 +122,7 @@ const getAllSalons = async (req, res, next) => {
       Salon.countDocuments(query),
       Salon.find(query)
         .select('+deactivatedByAdmin +adminDeactivationReason +adminDeactivatedAt')
-        .populate('owner', 'name email phone')
+        .populate('owner', 'name email phone ownerCode')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -228,7 +228,7 @@ const createSalon = async (req, res, next) => {
 const getSalon = async (req, res, next) => {
   try {
     const salon = await Salon.findById(req.params.salonId)
-      .populate('owner', 'name email phone')
+      .populate('owner', 'name email phone ownerCode')
       .lean()
 
     if (!salon) return next(new AppError('Salon not found', 404))

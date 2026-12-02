@@ -131,6 +131,8 @@ const connectDB = async (retryCount = 0) => {
       if (totalBackfilled > 0) {
         console.log(`🔢 Total publicIds backfilled: ${totalBackfilled}`)
       }
+      const { backfillEntityCodes } = require('../utils/entityCodes')
+      await backfillEntityCodes()
     } catch (e) {
       console.log('PublicId backfill error:', e.message)
     }

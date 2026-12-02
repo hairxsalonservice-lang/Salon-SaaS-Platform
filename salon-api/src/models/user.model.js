@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const publicIdPlugin = require("../plugins/publicIdPlugin");
 const { PUBLIC_ID_PREFIXES } = require("../utils/publicId");
+const { generateOwnerCode } = require("../utils/entityCodes");
 const bcrypt = require("bcryptjs");
 
 const userSchema = new mongoose.Schema(
@@ -202,6 +203,13 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // Unique random alphanumeric code assigned to salon owners (e.g. HX-7K9M)
+    ownerCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
   },
   {
     timestamps: true,
@@ -219,6 +227,7 @@ userSchema.index({ branchId: 1, isActive: 1 });
 userSchema.index({ salonId: 1 });
 // sparse unique index allows multiple users with no phone number (e.g. Google OAuth)
 userSchema.index({ phone: 1 }, { unique: true, sparse: true });
+userSchema.index({ ownerCode: 1 }, { unique: true, sparse: true });
 
 // ================================
 // Hash password before saving
@@ -226,6 +235,16 @@ userSchema.index({ phone: 1 }, { unique: true, sparse: true });
 // "pre save hook" — runs automatically before every .save()
 // we use next-less async style which works correctly in mongoose v8+
 userSchema.pre("save", async function () {
+  if (!this.ownerCode && this.role) {
+    const Role = mongoose.models.Role;
+    if (Role) {
+      const roleDoc = await Role.findById(this.role).select("name").lean();
+      if (roleDoc && String(roleDoc.name).toLowerCase() === "owner") {
+        this.ownerCode = await generateOwnerCode(this.constructor);
+      }
+    }
+  }
+
   if (!this.referralCode && this.isNew) {
     const name = (this.name || "USER").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) || "USER";
     const rand = Math.random().toString(36).substring(2, 6).toUpperCase();

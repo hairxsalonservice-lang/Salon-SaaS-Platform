@@ -770,7 +770,12 @@ const sendEmailVerificationLink = async ({ to, userName, token }) => {
   if (!to || !token) return;
 
   const port = process.env.PORT || 6969;
-  const baseUrl = process.env.APP_BASE_URL || `http://${getLocalIp()}:${port}`;
+  const fallbackBase =
+    process.env.NODE_ENV === 'production'
+      ? 'https://api.hairxsalon.com'
+      : `http://${getLocalIp()}:${port}`;
+  const rawBaseUrl = process.env.API_BASE_URL || process.env.APP_BASE_URL || fallbackBase;
+  const baseUrl = String(rawBaseUrl).replace(/\/+$/, '');
   const verifyUrl = `${baseUrl}/api/v1/auth/verify-email-landing?token=${token}`;
 
   const safeUser = escapeHtml(userName || "Valued Member");

@@ -3,6 +3,7 @@ const publicIdPlugin = require("../plugins/publicIdPlugin");
 const { PUBLIC_ID_PREFIXES } = require("../utils/publicId");
 const tenantPlugin = require('../utils/tenantPlugin')
 const { normalizeCitySlug } = require('../utils/city')
+const { generateOwnerCode, generateBranchCode } = require('../utils/entityCodes')
 
 // Branch = a single physical location of a salon
 // Each branch has its own address, services, staff, and slots
@@ -163,6 +164,18 @@ const branchSchema = new mongoose.Schema(
       default: null,
       lowercase: true,
       trim: true
+    },
+
+    // Interconnected unique codes linking every branch to its owner
+    ownerCode: {
+      type: String,
+      trim: true,
+      uppercase: true
+    },
+    branchCode: {
+      type: String,
+      trim: true,
+      uppercase: true
     }
   },
   {
@@ -172,10 +185,30 @@ const branchSchema = new mongoose.Schema(
   }
 )
 
-// keep citySlug in sync with address.city on every save
-branchSchema.pre('save', function () {
+// keep citySlug and interconnected branchCode/ownerCode in sync on save
+branchSchema.pre('save', async function () {
   const city = this.address && this.address.city
   this.citySlug = city ? (normalizeCitySlug(String(city)) || String(city).toLowerCase().trim()) : null
+
+  if ((!this.branchCode || !this.ownerCode) && this.salonId) {
+    const Salon = mongoose.models.Salon
+    const User = mongoose.models.User
+    if (!Salon || !User) return
+    const salon = await Salon.findById(this.salonId).select('owner').lean()
+    if (salon?.owner) {
+      const owner = await User.findById(salon.owner)
+      if (owner) {
+        if (!owner.ownerCode) {
+          owner.ownerCode = await generateOwnerCode(User)
+          await owner.save()
+        }
+        if (!this.ownerCode) this.ownerCode = owner.ownerCode
+        if (!this.branchCode) {
+          this.branchCode = await generateBranchCode(owner.ownerCode, this.constructor)
+        }
+      }
+    }
+  }
 })
 
 // ================================
@@ -185,6 +218,8 @@ branchSchema.index({ salonId: 1 })
 branchSchema.index({ salonId: 1, isActive: 1 })
 // city filter drives salons/homescreens — exact match on slug can use the index
 branchSchema.index({ citySlug: 1, isActive: 1 })
+branchSchema.index({ branchCode: 1 }, { unique: true, sparse: true })
+branchSchema.index({ ownerCode: 1 })
 branchSchema.plugin(tenantPlugin)
 
 branchSchema.plugin(publicIdPlugin, { prefix: PUBLIC_ID_PREFIXES.branch });

@@ -203,7 +203,7 @@ const getInitialLoad = async (req, res, next) => {
     }
 
     const salons = await Salon.find(salonFilter)
-      .populate('owner', 'name')
+      .populate('owner', 'name ownerCode')
       .select('name description contactEmail contactPhone logo banner coverImage images rating')
       .lean()
 
@@ -212,7 +212,7 @@ const getInitialLoad = async (req, res, next) => {
 
     const branches = await Branch.find(branchFilter)
       .populate('salonId', 'name logo')
-      .select('salonId name address contactPhone contactEmail workingHours slotDurationMinutes managerId images')
+      .select('salonId name branchCode ownerCode address contactPhone contactEmail workingHours slotDurationMinutes managerId images')
       .lean()
 
     const branchIds = branches.map((b) => b._id)
@@ -366,17 +366,35 @@ const browseSalons = async (req, res, next) => {
 
     const filter = { isActive: true, deactivatedByAdmin: { $ne: true } }
 
-    if (search) {
-      const sanitized = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      filter.name = { $regex: new RegExp(sanitized, 'i') }
+    const trimmedSearch = search ? String(search).trim() : ''
+    const isCodeSearch = Boolean(trimmedSearch && /^HX-[A-Z0-9-]+$/i.test(trimmedSearch))
+    let searchRegex = null
+
+    if (trimmedSearch) {
+      const sanitized = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      searchRegex = new RegExp(sanitized, 'i')
     }
 
     let salonIdsInCity = null
     let catSalonIds = null
 
-    const cityPromise = cacheCity
-      ? Branch.find({ ...createCityQuery(cacheCity), isActive: true }).select('salonId').lean()
+    const effectiveCity = isCodeSearch ? null : cacheCity
+
+    const cityPromise = effectiveCity
+      ? Branch.find({ ...createCityQuery(effectiveCity), isActive: true }).select('salonId').lean()
       : Promise.resolve(null)
+
+    const codeMatchPromise = searchRegex
+      ? Promise.all([
+          Branch.find({
+            isActive: true,
+            $or: [{ branchCode: searchRegex }, { ownerCode: searchRegex }]
+          })
+            .select('salonId')
+            .lean(),
+          User.find({ ownerCode: searchRegex }).select('_id').lean()
+        ])
+      : Promise.resolve([[], []])
 
     const categoryPromise = (category && category.toLowerCase() !== 'all')
       ? (async () => {
@@ -398,7 +416,20 @@ const browseSalons = async (req, res, next) => {
         })()
       : Promise.resolve(null)
 
-    const [cityBranches, categorySalonIds] = await Promise.all([cityPromise, categoryPromise])
+    const [cityBranches, categorySalonIds, [codeBranches, codeOwners]] = await Promise.all([
+      cityPromise,
+      categoryPromise,
+      codeMatchPromise
+    ])
+
+    if (searchRegex) {
+      const codeSalonIds = [...new Set(codeBranches.map((b) => b.salonId.toString()))]
+      const codeOwnerIds = codeOwners.map((u) => u._id)
+      const orClauses = [{ name: searchRegex }]
+      if (codeSalonIds.length > 0) orClauses.push({ _id: { $in: codeSalonIds } })
+      if (codeOwnerIds.length > 0) orClauses.push({ owner: { $in: codeOwnerIds } })
+      filter.$or = orClauses
+    }
 
     if (cityBranches) {
       salonIdsInCity = cityBranches.map((b) => b.salonId.toString())
@@ -434,11 +465,11 @@ const browseSalons = async (req, res, next) => {
 
     const branchFilter = { isActive: true }
     if (filter._id) branchFilter.salonId = filter._id
-    if (cacheCity) Object.assign(branchFilter, createCityQuery(cacheCity))
+    if (effectiveCity) Object.assign(branchFilter, createCityQuery(effectiveCity))
 
     const [salons, total, branchCounts, branches] = await Promise.all([
       Salon.find(filter)
-        .populate('owner', 'name')
+        .populate('owner', 'name ownerCode')
         .select('publicId name description contactEmail contactPhone logo coverImage images rating')
         .skip(skip)
         .limit(parseInt(limit))
@@ -449,7 +480,7 @@ const browseSalons = async (req, res, next) => {
         { $group: { _id: '$salonId', count: { $sum: 1 } } }
       ]),
       Branch.find(branchFilter)
-        .select('salonId name address.city address.street address.coordinates')
+        .select('salonId name branchCode ownerCode address.city address.street address.coordinates')
         .lean()
     ])
 

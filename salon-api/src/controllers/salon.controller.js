@@ -56,7 +56,7 @@ const getMySalons = async (req, res, next) => {
 
     const [salons, total] = await Promise.all([
       Salon.find(filter)
-        .populate('owner', 'name email')
+        .populate('owner', 'name email ownerCode')
         .skip(skip)
         .limit(limit)
         .lean(),
@@ -89,7 +89,7 @@ const getSalon = async (req, res, next) => {
     const { userId, role } = req.user
 
     const salon = await Salon.findById(salonId)
-      .populate('owner', 'name email')
+      .populate('owner', 'name email ownerCode')
       .populate('branches')
       .lean()
 
