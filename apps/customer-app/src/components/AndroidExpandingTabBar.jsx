@@ -1,20 +1,132 @@
 // src/components/AndroidExpandingTabBar.jsx
-import React from "react";
+import React, { useEffect } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   Pressable,
   StyleSheet,
   Platform,
 } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  Easing,
+} from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { triggerHaptic } from "../theme/appleMotion";
 import { C } from "../theme";
 
 const isIOS = Platform.OS === "ios";
+const TAB_SPRING = { damping: 20, stiffness: 260, mass: 0.7 };
+
+function AnimatedTabItem({ tab, isSelected, tabActiveColor, inactiveColor, androidActiveBg, onSelectTab }) {
+  const activeProgress = useSharedValue(isSelected ? 1 : 0);
+  const pressScale = useSharedValue(1);
+
+  useEffect(() => {
+    activeProgress.value = withSpring(isSelected ? 1 : 0, TAB_SPRING);
+  }, [isSelected, activeProgress]);
+
+  const iconWrapStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scale: pressScale.value * (1 + activeProgress.value * 0.07) },
+    ],
+  }));
+
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(isSelected ? 1 : 0, {
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+    }),
+    transform: [{ scaleX: 0.85 + activeProgress.value * 0.15 }],
+  }));
+
+  const iconColor = isSelected ? tabActiveColor : inactiveColor;
+  const handlePressIn = () => {
+    pressScale.value = withTiming(0.92, { duration: 90, easing: Easing.out(Easing.quad) });
+  };
+  const handlePressOut = () => {
+    pressScale.value = withSpring(1, { damping: 16, stiffness: 300 });
+  };
+
+  const handlePress = () => {
+    if (!isSelected) {
+      triggerHaptic("selection");
+    }
+    onSelectTab(tab.id);
+  };
+
+  if (isIOS) {
+    return (
+      <Pressable
+        onPress={handlePress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        style={styles.iosTabItem}
+      >
+        <Animated.View style={iconWrapStyle}>
+          <Ionicons
+            name={isSelected ? (tab.iconActive || tab.icon) : (tab.iconInactive || tab.icon)}
+            size={22}
+            color={iconColor}
+          />
+        </Animated.View>
+        <Text
+          style={[
+            styles.iosTabLabel,
+            { color: iconColor, fontFamily: isSelected ? "DMSans_600SemiBold" : "DMSans_400Regular" },
+          ]}
+        >
+          {tab.label}
+        </Text>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      android_ripple={{ color: "rgba(255,96,130,0.12)", borderless: true }}
+      style={styles.androidTabItem}
+    >
+      <View style={styles.androidIndicator}>
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.androidIndicatorPill,
+            { backgroundColor: androidActiveBg },
+            pillStyle,
+          ]}
+        />
+        <Animated.View style={iconWrapStyle}>
+          <Ionicons
+            name={isSelected ? (tab.iconActive || tab.icon) : (tab.iconInactive || tab.icon)}
+            size={22}
+            color={iconColor}
+          />
+        </Animated.View>
+      </View>
+      <Text
+        style={[
+          styles.androidTabLabel,
+          {
+            color: iconColor,
+            fontFamily: isSelected ? "DMSans_600SemiBold" : "DMSans_400Regular",
+          },
+        ]}
+      >
+        {tab.label}
+      </Text>
+    </Pressable>
+  );
+}
 
 export default function AndroidExpandingTabBar({ tabs, currentTab, onSelectTab }) {
   const { theme, isDark } = useTheme();
@@ -25,7 +137,6 @@ export default function AndroidExpandingTabBar({ tabs, currentTab, onSelectTab }
   const inactiveColor = isDark ? "#9E9AA4" : "#5A5A6E";
   const borderColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
 
-  // ── iOS: glassmorphism tab bar ──────────────────────────────
   if (isIOS) {
     return (
       <View
@@ -42,76 +153,39 @@ export default function AndroidExpandingTabBar({ tabs, currentTab, onSelectTab }
         <View style={[styles.iosInner, { paddingBottom: bottomInset }]}>
           <View style={[styles.topBorder, { backgroundColor: borderColor }]} />
           <View style={styles.tabsRow}>
-            {tabs.map((tab) => {
-              const isSelected = currentTab === tab.id;
-              const iconColor = isSelected ? tabActiveColor : inactiveColor;
-              return (
-                <TouchableOpacity
-                  key={tab.id}
-                  activeOpacity={0.6}
-                  onPress={() => onSelectTab(tab.id)}
-                  style={styles.iosTabItem}
-                >
-                  <Ionicons
-                    name={isSelected ? (tab.iconActive || tab.icon) : (tab.iconInactive || tab.icon)}
-                    size={22}
-                    color={iconColor}
-                  />
-                  <Text
-                    style={[
-                      styles.iosTabLabel,
-                      { color: iconColor, fontFamily: isSelected ? "DMSans_600SemiBold" : "DMSans_400Regular" },
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+            {tabs.map((tab) => (
+              <AnimatedTabItem
+                key={tab.id}
+                tab={tab}
+                isSelected={currentTab === tab.id}
+                tabActiveColor={tabActiveColor}
+                inactiveColor={inactiveColor}
+                onSelectTab={onSelectTab}
+              />
+            ))}
           </View>
         </View>
       </View>
     );
   }
 
-  // ── Android: Material You elevated surface bar ──────────────
   const androidBg = isDark ? C.surface : C.bg;
   const androidActiveBg = isDark ? "rgba(255,96,130,0.12)" : "rgba(255,96,130,0.10)";
 
   return (
     <View style={[styles.androidBarContainer, { backgroundColor: androidBg, paddingBottom: bottomInset, borderTopColor: borderColor }]}>
       <View style={styles.androidTabsRow}>
-        {tabs.map((tab) => {
-          const isSelected = currentTab === tab.id;
-          const iconColor = isSelected ? tabActiveColor : inactiveColor;
-          return (
-            <Pressable
-              key={tab.id}
-              onPress={() => onSelectTab(tab.id)}
-              android_ripple={{ color: "rgba(255,96,130,0.12)", borderless: true }}
-              style={styles.androidTabItem}
-            >
-              <View style={[styles.androidIndicator, isSelected && { backgroundColor: androidActiveBg }]}>
-                <Ionicons
-                  name={isSelected ? (tab.iconActive || tab.icon) : (tab.iconInactive || tab.icon)}
-                  size={22}
-                  color={iconColor}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.androidTabLabel,
-                  {
-                    color: iconColor,
-                    fontFamily: isSelected ? "DMSans_600SemiBold" : "DMSans_400Regular",
-                  },
-                ]}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {tabs.map((tab) => (
+          <AnimatedTabItem
+            key={tab.id}
+            tab={tab}
+            isSelected={currentTab === tab.id}
+            tabActiveColor={tabActiveColor}
+            inactiveColor={inactiveColor}
+            androidActiveBg={androidActiveBg}
+            onSelectTab={onSelectTab}
+          />
+        ))}
       </View>
     </View>
   );
@@ -186,6 +260,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 2,
+    overflow: "hidden",
+  },
+  androidIndicatorPill: {
+    borderRadius: 14,
   },
   androidTabLabel: {
     fontSize: 11,

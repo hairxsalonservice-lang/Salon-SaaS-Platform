@@ -1,6 +1,6 @@
 // src/components/ServiceCard.jsx
-import React, { memo, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import React, { memo, useMemo, useRef } from "react";
+import { View, Text, Pressable, Animated, Easing, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { C, FF } from "../theme";
 import { useTheme } from "../context/ThemeContext";
@@ -9,10 +9,29 @@ import { paiseToINR } from "../services/apiClient";
 function ServiceCard({ service, selected, onSelect, onViewCombo }) {
   const { theme, isDark } = useTheme();
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
+  const pressScale = useRef(new Animated.Value(1)).current;
   const duration = service.durationMinutes || service.duration || 30;
   const isCombo =
     service.category?.toLowerCase() === "combo" ||
     Boolean(service.includedServices && service.includedServices.length > 0);
+
+  const handlePressIn = () => {
+    Animated.timing(pressScale, {
+      toValue: 0.985,
+      duration: 90,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(pressScale, {
+      toValue: 1,
+      tension: 180,
+      friction: 16,
+      useNativeDriver: true,
+    }).start();
+  };
 
   const handleCardPress = () => {
     if (isCombo && onViewCombo) {
@@ -30,13 +49,15 @@ function ServiceCard({ service, selected, onSelect, onViewCombo }) {
       : "Add service";
 
   return (
-    <TouchableOpacity
-      style={[styles.card, selected && styles.cardSelected]}
-      onPress={handleCardPress}
-      activeOpacity={0.9}
-      accessibilityRole="button"
-      accessibilityLabel={`${service.name}, ${paiseToINR(service.price)}, ${duration} minutes. ${accessibilityAction}`}
-    >
+    <Animated.View style={{ transform: [{ scale: pressScale }] }}>
+      <Pressable
+        style={[styles.card, selected && styles.cardSelected]}
+        onPress={handleCardPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        accessibilityRole="button"
+        accessibilityLabel={`${service.name}, ${paiseToINR(service.price)}, ${duration} minutes. ${accessibilityAction}`}
+      >
       <View style={styles.infoCol}>
         <Text style={styles.name} numberOfLines={2}>
           {service.name}
@@ -67,7 +88,8 @@ function ServiceCard({ service, selected, onSelect, onViewCombo }) {
           {buttonLabel}
         </Text>
       </View>
-    </TouchableOpacity>
+      </Pressable>
+    </Animated.View>
   );
 }
 

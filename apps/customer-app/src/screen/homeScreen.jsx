@@ -11,6 +11,7 @@ import {
   Dimensions,
   Platform,
   Animated,
+  Easing,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -69,10 +70,10 @@ const BannerDot = memo(({ active, activeColor, inactiveColor }) => {
   const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
 
   useEffect(() => {
-    Animated.spring(progress, {
+    Animated.timing(progress, {
       toValue: active ? 1 : 0,
-      tension: 120,
-      friction: 14,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
   }, [active, progress]);

@@ -172,11 +172,11 @@ export function getPlatformButtonStyle(isDark, variant = "filled") {
 
 // ── Navigation Animation ───────────────────────────────────────
 export const PLATFORM_ANIMATION = {
-  screenPush: isIOS ? "ios_from_right" : "fade_from_bottom",
+  screenPush: isIOS ? "ios_from_right" : "slide_from_right",
   modalPresent: isIOS ? "slide_from_bottom" : "fade_from_bottom",
-  screenPop: isIOS ? "ios_from_right" : "fade_from_bottom",
-  duration: isIOS ? 350 : 300,
+  screenPop: isIOS ? "ios_from_right" : "slide_from_right",
+  duration: isIOS ? 320 : 260,
   tabSpring: isIOS
-    ? { speed: 22, bounciness: 0 }
-    : { speed: 28, bounciness: 0 },
+    ? { speed: 20, bounciness: 0 }
+    : { speed: 22, bounciness: 0 },
 };

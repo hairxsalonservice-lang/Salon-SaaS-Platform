@@ -7,6 +7,7 @@ import {
   StatusBar,
   Platform,
   Animated,
+  Easing,
   Dimensions,
   LogBox,
 } from "react-native";
@@ -207,10 +208,11 @@ export default function AppNavigator() {
   // Slide the screen content whenever the active tab changes
   useEffect(() => {
     const index = TAB_ORDER.indexOf(currentTab);
-    Animated.spring(slideAnim, {
+    Animated.timing(slideAnim, {
       toValue: -index * SCREEN_WIDTH,
+      duration: 240,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
       useNativeDriver: true,
-      ...PLATFORM_ANIMATION.tabSpring,
     }).start();
   }, [currentTab]);
 
@@ -219,11 +221,11 @@ export default function AppNavigator() {
     if (!tabRowWidth) return;
     const index = TAB_ORDER.indexOf(currentTab);
     const segment = tabRowWidth / TABS.length;
-    Animated.spring(indicatorAnim, {
+    Animated.timing(indicatorAnim, {
       toValue: segment * index,
+      duration: 220,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
       useNativeDriver: true,
-      speed: 20,
-      bounciness: 0,
     }).start();
   }, [currentTab, tabRowWidth]);
 
