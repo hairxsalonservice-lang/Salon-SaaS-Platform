@@ -5,7 +5,7 @@ import { RootState } from "@/store";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { UserRole } from "@/lib/api";
-import { canAccess, type AppPage } from "@/lib/rbac";
+import { canAccess, getDefaultPage, type AppPage } from "@/lib/rbac";
 
 import { tokenStorage } from "@/lib/api-client";
 
@@ -36,13 +36,13 @@ export default function ProtectedRoute({
 
     // Check page-level access from RBAC config
     if (page && !canAccess(role, page)) {
-      router.push("/dashboard");
+      router.push(`/${getDefaultPage(role)}`);
       return;
     }
 
     // Check custom role whitelist if provided
     if (allowedRoles && !allowedRoles.includes(role)) {
-      router.push("/dashboard");
+      router.push(`/${getDefaultPage(role)}`);
     }
   }, [user, isLoading, router, page, allowedRoles]);
 

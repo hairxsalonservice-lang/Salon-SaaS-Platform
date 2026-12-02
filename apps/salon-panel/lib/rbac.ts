@@ -41,6 +41,11 @@ export function canAccess(role: UserRole, page: AppPage): boolean {
   return PAGE_ACCESS[page]?.includes(role) ?? false;
 }
 
+// Landing page after login / when a route is not accessible
+export function getDefaultPage(role: UserRole): AppPage {
+  return role === "staff" ? "bookings" : "dashboard";
+}
+
 // Get all pages a role can see (for sidebar)
 export function getAccessiblePages(role: UserRole): AppPage[] {
   return Object.entries(PAGE_ACCESS)

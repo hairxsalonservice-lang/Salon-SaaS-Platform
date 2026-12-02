@@ -12,7 +12,7 @@ import { logout } from "@/store/slices/authSlice";
 import { useEffect, useState } from "react";
 import BookingNotificationToast from "@/components/ui/BookingNotificationToast";
 import { tokenStorage } from "@/lib/api-client";
-import { pathnameToPage, canAccess } from "@/lib/rbac";
+import { pathnameToPage, canAccess, getDefaultPage } from "@/lib/rbac";
 import type { UserRole } from "@/lib/api";
 import apiClient from "@/lib/api-client";
 import { defer } from "@/lib/defer";
@@ -151,7 +151,7 @@ export default function LayoutWrapper({
     if (mounted && !isLoading && user && !PUBLIC_PATHS.has(pathname)) {
       const role = user.role as UserRole;
       if (!canAccess(role, currentPage)) {
-        router.replace("/dashboard");
+        router.replace(`/${getDefaultPage(role)}`);
       }
     }
   }, [user, isLoading, pathname, currentPage, router, mounted]);

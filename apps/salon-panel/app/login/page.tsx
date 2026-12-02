@@ -15,6 +15,8 @@ import { loginSalon } from "@/api/services/authService";
 import { tokenStorage, parseApiError } from "@/lib/api-client";
 import apiClient from "@/lib/api-client";
 import { mapUser } from "@/lib/mapUser";
+import { getDefaultPage } from "@/lib/rbac";
+import type { UserRole } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { loginSuccess } from "@/store/slices/authSlice";
@@ -115,7 +117,7 @@ export default function LoginPage() {
         }),
       );
 
-      router.push("/dashboard");
+      router.push(`/${getDefaultPage(formattedUser.role as UserRole)}`);
     } catch (err: unknown) {
       const parsed = parseApiError(err);
       setError(parsed.message);

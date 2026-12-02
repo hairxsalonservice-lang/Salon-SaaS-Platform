@@ -1,6 +1,6 @@
 // ============================================================
 // app/page.tsx — Root redirect page
-// Logged-in users -> /dashboard, unauthenticated -> /login
+// Logged-in users -> role default page, unauthenticated -> /login
 // ============================================================
 
 "use client";
@@ -8,6 +8,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAppSelector } from "@/store";
+import { getDefaultPage } from "@/lib/rbac";
+import type { UserRole } from "@/lib/api";
 
 export default function RootPage() {
   const router = useRouter();
@@ -16,7 +18,7 @@ export default function RootPage() {
   useEffect(() => {
     if (!isLoading) {
       if (user) {
-        router.replace("/dashboard");
+        router.replace(`/${getDefaultPage(user.role as UserRole)}`);
       } else {
         router.replace("/login");
       }

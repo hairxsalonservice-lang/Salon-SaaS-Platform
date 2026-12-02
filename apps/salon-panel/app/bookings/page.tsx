@@ -109,6 +109,195 @@ function getPrice(a: any): string {
   return `₹${(price / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatDateLabel(value?: string): string {
+  if (!value) return "—";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const parsed = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function StatusPill({ status, compact = false }: { status?: string; compact?: boolean }) {
+  const base = `font-extrabold rounded-full inline-flex items-center gap-1 shadow-2xs border ${
+    compact ? "text-[10px] px-2.5 py-0.5" : "text-xs px-3 py-1"
+  }`;
+  const iconSize = compact ? 11 : 12;
+
+  switch (status) {
+    case "CANCELLED":
+      return (
+        <span className={`${base} bg-rose-50 text-rose-600 border-rose-200/80`}>
+          <X size={iconSize} strokeWidth={2.5} /> Cancelled
+        </span>
+      );
+    case "COMPLETED":
+      return (
+        <span className={`${base} bg-emerald-50 text-emerald-700 border-emerald-200/80`}>
+          <CheckCircle2 size={iconSize} strokeWidth={2.5} /> Completed
+        </span>
+      );
+    case "IN_PROGRESS":
+      return (
+        <span className={`${base} bg-blue-50 text-blue-700 border-blue-200/80`}>
+          <Clock size={iconSize} strokeWidth={2.5} /> In Progress
+        </span>
+      );
+    case "PENDING":
+      return (
+        <span className={`${base} bg-amber-50 text-amber-700 border-amber-200/80`}>
+          <Clock size={iconSize} strokeWidth={2.5} /> Pending
+        </span>
+      );
+    case "NO_SHOW":
+      return (
+        <span className={`${base} bg-purple-50 text-purple-700 border-purple-200/80`}>
+          <XCircle size={iconSize} strokeWidth={2.5} /> No Show
+        </span>
+      );
+    default:
+      return (
+        <span className={`${base} bg-indigo-50 text-[#0071e3] border-indigo-200/80`}>
+          <CalendarCheck size={iconSize} strokeWidth={2.5} /> Confirmed
+        </span>
+      );
+  }
+}
+
+function StaffBookingCards({
+  list,
+  loading,
+  highlightedId,
+  onSelect,
+}: {
+  list: any[];
+  loading: boolean;
+  highlightedId: string | null;
+  onSelect: (appointment: any) => void;
+}) {
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs animate-pulse"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-slate-200/70 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3.5 bg-slate-200/70 rounded-md w-2/3" />
+                <div className="h-3 bg-slate-200/60 rounded-md w-1/2" />
+              </div>
+              <div className="h-5 w-16 bg-slate-200/60 rounded-full" />
+            </div>
+            <div className="mt-5 space-y-2.5">
+              <div className="h-3 bg-slate-200/60 rounded-md w-full" />
+              <div className="h-3 bg-slate-200/60 rounded-md w-4/5" />
+              <div className="h-3 bg-slate-200/60 rounded-md w-3/5" />
+            </div>
+            <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="h-3.5 bg-slate-200/70 rounded-md w-24" />
+              <div className="h-4 bg-slate-200/70 rounded-md w-14" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (list.length === 0) {
+    return (
+      <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs py-16 px-6 flex flex-col items-center justify-center text-center">
+        <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+          <CalendarCheck size={22} />
+        </div>
+        <p className="text-sm font-black text-slate-800">No bookings found</p>
+        <p className="text-xs font-medium text-slate-400 mt-1">
+          New appointments will appear here automatically.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      {list.map((a: any, idx: number) => {
+        const isNew = a._id === highlightedId;
+        return (
+          <button
+            type="button"
+            key={a._id || idx}
+            onClick={() => onSelect(a)}
+            className={`group text-left bg-white border rounded-2xl p-5 shadow-xs transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 ${
+              isNew ? "border-emerald-300 ring-2 ring-emerald-100" : "border-slate-200/80"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center text-xs font-black shrink-0">
+                  {getInitials(getClientName(a))}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {isNew && <Sparkles size={13} className="text-emerald-600 shrink-0" />}
+                    <p className="text-sm font-black text-slate-900 truncate">{getClientName(a)}</p>
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">
+                    {getServicesName(a)}
+                  </p>
+                </div>
+              </div>
+              <StatusPill status={a.status} compact />
+            </div>
+
+            <div className="mt-4 space-y-2 text-xs">
+              <div className="flex items-center gap-2 text-slate-600">
+                <CalendarCheck size={14} className="text-slate-400 shrink-0" />
+                <span className="font-bold text-slate-800">{formatDateLabel(a.date)}</span>
+                <span className="text-slate-300">•</span>
+                <span className="font-bold text-slate-800">{a.startTime || "—"}</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-500">
+                <Clock size={14} className="text-slate-400 shrink-0" />
+                <span className="font-medium">{formatDuration(getDurationMins(a))}</span>
+                {getSourceLabel(a.source) && (
+                  <span className="ml-auto inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-amber-700">
+                    {getSourceLabel(a.source)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-slate-500">
+                <MapPin size={14} className="text-slate-400 shrink-0" />
+                <span className="font-medium truncate">{getName(a.branchId, "—")}</span>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              <span className="text-[11px] font-medium text-slate-500 truncate">
+                with <span className="font-bold text-slate-700">{getName(a.staffId, "—")}</span>
+              </span>
+              <span className="text-sm font-black text-slate-900 shrink-0">{getPrice(a)}</span>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function BookingsPage() {
   const { selectedBranch: globalBranch } = useSelector((state: RootState) => state.auth);
   const { user, salon } = useSelector((state: RootState) => state.auth);
@@ -372,6 +561,71 @@ export default function BookingsPage() {
     return pages;
   }
 
+  const paginationControls = (
+    <>
+      <p className="text-xs font-bold text-slate-500">
+        Showing <span className="font-black text-slate-900">{startItem}</span>–
+        <span className="font-black text-slate-900">{endItem}</span> of{" "}
+        <span className="font-black text-slate-900">{activeTotalItems}</span> bookings
+      </p>
+
+      {/* Page Navigation Controls */}
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => goToPage(1)}
+          disabled={currentPage === 1}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          title="First page"
+        >
+          <ChevronsLeft size={16} />
+        </button>
+
+        <button
+          onClick={() => goToPage(currentPage - 1)}
+          disabled={currentPage === 1}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          title="Previous page"
+        >
+          <ChevronLeft size={16} />
+        </button>
+
+        <div className="flex items-center gap-1 mx-1">
+          {getPageNumbers().map((p) => (
+            <button
+              key={p}
+              onClick={() => goToPage(p)}
+              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-extrabold transition-all ${
+                p === currentPage
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => goToPage(currentPage + 1)}
+          disabled={currentPage === totalPages}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          title="Next page"
+        >
+          <ChevronRight size={16} />
+        </button>
+
+        <button
+          onClick={() => goToPage(totalPages)}
+          disabled={currentPage === totalPages}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          title="Last page"
+        >
+          <ChevronsRight size={16} />
+        </button>
+      </div>
+    </>
+  );
+
   return (
     <ProtectedRoute page="bookings">
       <div className="space-y-6 animate-fade-in pb-10">
@@ -526,7 +780,20 @@ export default function BookingsPage() {
           </div>
         )}
 
-        {/* Bookings Table Card */}
+        {/* Bookings list — card layout for staff, table for owners/managers */}
+        {role === "staff" ? (
+          <>
+            <StaffBookingCards
+              list={displayList}
+              loading={loading}
+              highlightedId={highlightedId}
+              onSelect={(appointment) => setSelected(appointment)}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200/80 rounded-2xl px-6 py-4 shadow-xs">
+              {paginationControls}
+            </div>
+          </>
+        ) : (
         <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -631,31 +898,7 @@ export default function BookingsPage() {
                         {/* STATUS */}
                         <td className="py-4 px-4 whitespace-nowrap">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            {a.status === "CANCELLED" ? (
-                              <span className="bg-rose-50 text-rose-600 border border-rose-200/80 font-extrabold text-xs px-3 py-1 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                                <X size={12} strokeWidth={2.5} /> Cancelled
-                              </span>
-                            ) : a.status === "COMPLETED" ? (
-                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-extrabold text-xs px-3 py-1 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                                <CheckCircle2 size={12} strokeWidth={2.5} /> Completed
-                              </span>
-                            ) : a.status === "IN_PROGRESS" ? (
-                              <span className="bg-blue-50 text-blue-700 border border-blue-200/80 font-extrabold text-xs px-3 py-1 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                                <Clock size={12} strokeWidth={2.5} /> In Progress
-                              </span>
-                            ) : a.status === "PENDING" ? (
-                              <span className="bg-amber-50 text-amber-700 border border-amber-200/80 font-extrabold text-xs px-3 py-1 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                                <Clock size={12} strokeWidth={2.5} /> Pending
-                              </span>
-                            ) : a.status === "NO_SHOW" ? (
-                              <span className="bg-purple-50 text-purple-700 border border-purple-200/80 font-extrabold text-xs px-3 py-1 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                                <XCircle size={12} strokeWidth={2.5} /> No Show
-                              </span>
-                            ) : (
-                              <span className="bg-indigo-50 text-[#0071e3] border border-indigo-200/80 font-extrabold text-xs px-3 py-1 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                                <CalendarCheck size={12} strokeWidth={2.5} /> Confirmed
-                              </span>
-                            )}
+                            <StatusPill status={a.status} />
                           </div>
                         </td>
                       </tr>
@@ -667,67 +910,11 @@ export default function BookingsPage() {
           </div>
 
           {/* Table Footer / Pagination Bar */}
-          <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-white">
-            <p className="text-xs font-bold text-slate-500">
-              Showing <span className="font-black text-slate-900">{startItem}</span>–<span className="font-black text-slate-900">{endItem}</span> of{" "}
-              <span className="font-black text-slate-900">{activeTotalItems}</span> bookings
-            </p>
-
-            {/* Page Navigation Controls */}
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => goToPage(1)}
-                disabled={currentPage === 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                title="First page"
-              >
-                <ChevronsLeft size={16} />
-              </button>
-
-              <button
-                onClick={() => goToPage(currentPage - 1)}
-                disabled={currentPage === 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                title="Previous page"
-              >
-                <ChevronLeft size={16} />
-              </button>
-
-              <div className="flex items-center gap-1 mx-1">
-                {getPageNumbers().map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => goToPage(p)}
-                    className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-extrabold transition-all ${p === currentPage
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                      }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                onClick={() => goToPage(currentPage + 1)}
-                disabled={currentPage === totalPages}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                title="Next page"
-              >
-                <ChevronRight size={16} />
-              </button>
-
-              <button
-                onClick={() => goToPage(totalPages)}
-                disabled={currentPage === totalPages}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                title="Last page"
-              >
-                <ChevronsRight size={16} />
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-slate-100 bg-white">
+            {paginationControls}
           </div>
         </div>
+        )}
 
         {/* New Booking Modal */}
         {showNewBooking && (
