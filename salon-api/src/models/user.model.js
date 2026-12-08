@@ -111,6 +111,13 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    // Failed OTP verification attempts for password reset lockout
+    resetPasswordAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
     // ================================
     // Profile
     // ================================

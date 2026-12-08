@@ -39,11 +39,7 @@ const tenantPlugin = (schema, options = {}) => {
     // owner queries are already scoped in controllers
     if (skipRoles.includes(role)) return
 
-    // skip if already has this field in query
-    // prevents double-injecting
-    if (this.getQuery()[scopeField]) return
-
-    // inject the scope
+    // Always enforce tenant scope (never skip if query already specifies scopeField)
     if (scopeField === 'salonId' && salonId) {
       this.where({ salonId })
     } else if (scopeField === 'branchId' && branchId) {
@@ -51,22 +47,30 @@ const tenantPlugin = (schema, options = {}) => {
     }
   }
 
-  // apply to all find variants
+  // apply to all query, update, and delete variants
   schema.pre('find', injectScope)
   schema.pre('findOne', injectScope)
   schema.pre('findOneAndUpdate', injectScope)
+  schema.pre('findOneAndDelete', injectScope)
+  schema.pre('updateOne', injectScope)
+  schema.pre('updateMany', injectScope)
+  schema.pre('deleteOne', injectScope)
+  schema.pre('deleteMany', injectScope)
   schema.pre('countDocuments', injectScope)
   schema.pre('aggregate', function () {
+    if (this.options?.skipTenant) return
     const context = getTenantContext()
     if (!context) return
 
-    const { role, salonId } = context
+    const { role, salonId, branchId } = context
     if (skipRoles.includes(role)) return
-    if (!salonId) return
+
+    const scopeVal = scopeField === 'branchId' ? branchId : salonId
+    if (!scopeVal) return
 
     // inject $match at the start of the pipeline
     this.pipeline().unshift({
-      $match: { salonId: salonId }
+      $match: { [scopeField]: scopeVal }
     })
   })
 }

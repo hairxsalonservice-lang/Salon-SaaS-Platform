@@ -21,9 +21,9 @@ const createRedisStore = (prefix) => {
   }
 };
 
-const userKeyGenerator = (req) => req.user?.userId || req.ip || req.headers['x-forwarded-for'];
+const userKeyGenerator = (req) => req.user?.userId || req.ip || 'unknown';
 
-const isDev = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test" || !process.env.NODE_ENV;
+const isDev = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
 
 // General API rate limiter (200 requests per 15 mins in prod, 10000 in dev)
 const apiLimiter = rateLimit({

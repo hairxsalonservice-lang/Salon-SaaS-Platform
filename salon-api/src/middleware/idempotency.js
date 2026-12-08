@@ -79,6 +79,24 @@ const idempotency = async (req, res, next) => {
       })
     }
 
+    // Acquire short-lived in-flight lock to prevent TOCTOU concurrent duplicates
+    const lockKey = `${scopedKey}:lock`
+    const lockAcquired = await redis.set(lockKey, '1', 'EX', 30, 'NX')
+    if (!lockAcquired) {
+      return next(
+        new AppError(
+          'A booking request with this Idempotency-Key is already in progress. Please wait.',
+          409
+        )
+      )
+    }
+
+    const releaseLock = () => {
+      redis.del(lockKey).catch(() => {})
+    }
+    res.on('finish', releaseLock)
+    res.on('close', releaseLock)
+
     // first time seeing this key
     // intercept res.json to cache the response after it's sent
     const originalJson = res.json.bind(res)

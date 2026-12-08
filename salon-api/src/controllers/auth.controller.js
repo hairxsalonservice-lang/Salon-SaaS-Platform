@@ -333,6 +333,10 @@ const refresh = async (req, res, next) => {
       );
     }
 
+    if (!user.isActive) {
+      return next(new AppError("Your account has been deactivated", 401));
+    }
+
     // compare the incoming token against stored hash
     const isValid = await bcrypt.compare(refreshToken, user.refreshToken);
     if (!isValid) {
@@ -813,9 +817,9 @@ const appleLogin = async (req, res, next) => {
 const forgotPassword = async (req, res, next) => {
   try {
     const { email } = req.body;
-    if (!email) return next(new AppError("Email is required", 400));
+    if (!email || typeof email !== "string") return next(new AppError("Email is required", 400));
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
     if (!user) {
       return res.status(200).json({
         success: true,
@@ -827,6 +831,7 @@ const forgotPassword = async (req, res, next) => {
 
     user.resetPasswordOtp = await bcrypt.hash(otp, 10);
     user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
+    user.resetPasswordAttempts = 0;
     await user.save();
 
     sendPasswordResetOtpEmail({
@@ -837,7 +842,7 @@ const forgotPassword = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: "Verification code sent to your email.",
+      message: "If an account with that email exists, a verification code has been sent.",
     });
   } catch (error) {
     next(error);
@@ -860,16 +865,22 @@ function getPasswordProblem(password) {
 const resetPassword = async (req, res, next) => {
   try {
     const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword) {
-      return next(new AppError("Email, OTP code, and new password are required", 400));
+    if (
+      typeof email !== "string" ||
+      typeof otp !== "string" ||
+      typeof newPassword !== "string" ||
+      !email.trim() ||
+      !/^\d{6}$/.test(otp.trim())
+    ) {
+      return next(new AppError("Valid email, 6-digit OTP code, and new password are required", 400));
     }
     const resetPasswordProblem = getPasswordProblem(newPassword);
     if (resetPasswordProblem) {
       return next(new AppError(resetPasswordProblem, 400));
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select(
-      "+password +resetPasswordOtp +resetPasswordExpires"
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select(
+      "+password +resetPasswordOtp +resetPasswordExpires +resetPasswordAttempts"
     );
 
     if (!user || !user.resetPasswordOtp || !user.resetPasswordExpires) {
@@ -877,17 +888,40 @@ const resetPassword = async (req, res, next) => {
     }
 
     if (user.resetPasswordExpires < new Date()) {
+      user.resetPasswordOtp = null;
+      user.resetPasswordExpires = null;
+      user.resetPasswordAttempts = 0;
+      await user.save();
       return next(new AppError("Verification code has expired. Please request a new code.", 400));
     }
 
-    const isValidOtp = await bcrypt.compare(otp, user.resetPasswordOtp);
+    if ((user.resetPasswordAttempts || 0) >= 5) {
+      user.resetPasswordOtp = null;
+      user.resetPasswordExpires = null;
+      user.resetPasswordAttempts = 0;
+      await user.save();
+      return next(new AppError("Too many failed attempts. Please request a new verification code.", 429));
+    }
+
+    const isValidOtp = await bcrypt.compare(otp.trim(), user.resetPasswordOtp);
     if (!isValidOtp) {
+      const nextAttempts = (user.resetPasswordAttempts || 0) + 1;
+      if (nextAttempts >= 5) {
+        user.resetPasswordOtp = null;
+        user.resetPasswordExpires = null;
+        user.resetPasswordAttempts = 0;
+        await user.save();
+        return next(new AppError("Too many failed attempts. Please request a new verification code.", 429));
+      }
+      user.resetPasswordAttempts = nextAttempts;
+      await user.save();
       return next(new AppError("Invalid 6-digit verification code", 400));
     }
 
     user.password = newPassword;
     user.resetPasswordOtp = null;
     user.resetPasswordExpires = null;
+    user.resetPasswordAttempts = 0;
     user.tokenVersion += 1;
     await user.save();
 
@@ -953,6 +987,8 @@ const deleteAccount = async (req, res, next) => {
     user.email = `deleted_${userId}_${Date.now()}@anonymized.local`;
     user.phone = null;
     user.googleId = null;
+    user.appleId = null;
+    user.pushTokens = [];
     user.refreshToken = null;
     user.tokenVersion += 1;
     await user.save();
@@ -1104,18 +1140,16 @@ const verifyEmailLanding = async (req, res) => {
 const resendVerification = async (req, res, next) => {
   try {
     const { email } = req.body;
-    if (!email) return next(new AppError("Email is required", 400));
+    if (!email || typeof email !== "string") return next(new AppError("Email is required", 400));
+
+    const genericResponse = {
+      success: true,
+      message: "If an unverified account with that email exists, a verification link has been sent.",
+    };
 
     const user = await User.findOne({ email: email.toLowerCase().trim() });
-    if (!user) {
-      return next(new AppError("Account not found with this email", 404));
-    }
-
-    if (user.isEmailVerified) {
-      return res.status(400).json({
-        success: false,
-        message: "Email is already verified.",
-      });
+    if (!user || user.isEmailVerified) {
+      return res.status(200).json(genericResponse);
     }
 
     const verificationSecret = process.env.EMAIL_VERIFICATION_SECRET || process.env.JWT_ACCESS_SECRET;
@@ -1131,10 +1165,7 @@ const resendVerification = async (req, res, next) => {
       token: verificationToken,
     });
 
-    res.status(200).json({
-      success: true,
-      message: "Verification email resent successfully.",
-    });
+    res.status(200).json(genericResponse);
   } catch (error) {
     next(error);
   }

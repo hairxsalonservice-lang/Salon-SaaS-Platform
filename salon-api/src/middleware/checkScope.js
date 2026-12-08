@@ -16,6 +16,7 @@ const requireSalonScope = async (req, res, next) => {
       const rawSalonId =
         req.params?.salonId ||
         req.body?.salonId ||
+        req.query?.salonId ||
         (req.resource && (req.resource.salonId?._id || req.resource.salonId));
 
       const requestedSalonId = rawSalonId ? rawSalonId.toString() : null;
@@ -61,11 +62,13 @@ const requireBranchScope = async (req, res, next) => {
       const rawBranchId =
         req.params?.branchId ||
         req.body?.branchId ||
+        req.query?.branchId ||
         (req.resource && (req.resource.branchId?._id || req.resource.branchId));
 
       const rawSalonId =
         req.params?.salonId ||
         req.body?.salonId ||
+        req.query?.salonId ||
         (req.resource && (req.resource.salonId?._id || req.resource.salonId));
 
       const targetBranchId = rawBranchId ? rawBranchId.toString() : null;
@@ -111,6 +114,7 @@ const requireBranchScope = async (req, res, next) => {
       const rawBranchId =
         req.params?.branchId ||
         req.body?.branchId ||
+        req.query?.branchId ||
         (req.resource && (req.resource.branchId?._id || req.resource.branchId));
 
       const requestedBranchId = rawBranchId ? rawBranchId.toString() : null;
@@ -144,9 +148,11 @@ const requireBranchScope = async (req, res, next) => {
 const requireAppointmentScope = async (req, res, next) => {
   try {
     const { role, salonId, branchId, userId } = req.user || {};
-    const appointmentId = req.params?.appointmentId || req.body?.appointmentId;
+    const appointmentId = req.params?.appointmentId || req.params?.id || req.body?.appointmentId;
 
-    if (!appointmentId) return next();
+    if (!appointmentId) {
+      return next(new AppError('Appointment ID is required', 400));
+    }
 
     const appointment = await Appointment.findById(appointmentId).setOptions({ skipTenant: true }).lean();
     if (!appointment) return next(new AppError('Appointment not found', 404));
