@@ -83,15 +83,29 @@ export const storage = {
       return;
     }
 
-    // 2. AsyncStorage (Primary cross-platform persistence, handles any size and key format)
+    const secKey = toSecureKey(key);
+    const isSensitive = key === "@salon_app_token" || key === "@salon_app_refresh_token";
+
+    // 2. For sensitive auth tokens on native, write exclusively to hardware-backed SecureStore
+    if (isSensitive && secKey && strVal.length < SECURE_STORE_MAX_BYTES) {
+      try {
+        await SecureStore.setItemAsync(secKey, strVal);
+        // Remove any legacy plaintext copy from AsyncStorage
+        AsyncStorage.removeItem(key).catch(() => {});
+        return;
+      } catch (e) {
+        // Fall through to AsyncStorage only if SecureStore is unavailable
+      }
+    }
+
+    // 3. AsyncStorage (Standard cross-platform persistence, handles non-sensitive keys)
     try {
       await AsyncStorage.setItem(key, strVal);
     } catch (e) {
       // Non-fatal if AsyncStorage native module is absent in test environments
     }
 
-    // 3. SecureStore (Hardware encryption for sensitive small values, <= 2048 bytes)
-    const secKey = toSecureKey(key);
+    // 4. SecureStore (Hardware encryption for sensitive small values, <= 2048 bytes)
     if (secKey && strVal.length < SECURE_STORE_MAX_BYTES) {
       try {
         await SecureStore.setItemAsync(secKey, strVal);

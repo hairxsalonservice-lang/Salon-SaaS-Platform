@@ -769,20 +769,33 @@ const getActivity = async (req, res, next) => {
 const getSalonStatus = async (req, res, next) => {
   try {
     const salon = await Salon.findById(req.params.salonId)
-      .select('isActive deactivatedByAdmin adminDeactivationReason adminDeactivatedAt name')
+      .select('isActive deactivatedByAdmin adminDeactivationReason adminDeactivatedAt name owner')
       .lean()
 
     if (!salon) return next(new AppError('Salon not found', 404))
 
+    const callerRole = req.user?.role?.name || req.user?.role;
+    const isMemberOrAdmin =
+      callerRole === 'superadmin' ||
+      (req.user?.salonId && String(req.user.salonId) === String(salon._id)) ||
+      (salon.owner && req.user?.userId && String(salon.owner) === String(req.user.userId));
+
+    const data = isMemberOrAdmin
+      ? {
+          isActive: salon.isActive,
+          deactivatedByAdmin: salon.deactivatedByAdmin || false,
+          reason: salon.adminDeactivationReason || null,
+          deactivatedAt: salon.adminDeactivatedAt || null,
+          salonName: salon.name,
+        }
+      : {
+          isActive: salon.isActive,
+          salonName: salon.name,
+        };
+
     res.status(200).json({
       success: true,
-      data: {
-        isActive: salon.isActive,
-        deactivatedByAdmin: salon.deactivatedByAdmin || false,
-        reason: salon.adminDeactivationReason || null,
-        deactivatedAt: salon.adminDeactivatedAt || null,
-        salonName: salon.name
-      }
+      data,
     })
   } catch (error) {
     next(error)

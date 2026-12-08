@@ -277,13 +277,21 @@ const updateStaff = async (req, res, next) => {
         return next(new AppError("Only owners can change staff roles", 403));
       }
 
+      if (typeof newRole !== "string") {
+        return next(new AppError("Invalid role format", 400));
+      }
+
+      // owners cannot escalate privileges to owner or superadmin
+      if (newRole === "owner" || newRole === "superadmin") {
+        return next(new AppError("Cannot assign owner or superadmin role to staff", 403));
+      }
+
       const roleDoc = await Role.findOne({ name: newRole });
       if (!roleDoc) {
         return next(new AppError(`Role "${newRole}" not found`, 404));
       }
 
-      // owners cannot escalate privileges to owner or superadmin
-      if (newRole === "owner" || newRole === "superadmin") {
+      if (roleDoc.name === "owner" || roleDoc.name === "superadmin") {
         return next(new AppError("Cannot assign owner or superadmin role to staff", 403));
       }
 

@@ -76,6 +76,16 @@ export function generateMapHtml({
       `
     : "";
 
+const DEFAULT_SALON_IMAGE =
+  "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=500&q=80";
+
+function sanitizeImageUrl(url) {
+  if (!url || typeof url !== "string") return DEFAULT_SALON_IMAGE;
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return DEFAULT_SALON_IMAGE;
+  return encodeURI(trimmed).replace(/['"();\\]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
   const sanitizedSalons = salons
     .filter((s) => s && Number.isFinite(Number(s.latitude)) && Number.isFinite(Number(s.longitude)))
     .map((s) => ({
@@ -84,14 +94,16 @@ export function generateMapHtml({
       name: escapeHtml(s.name || "Salon"),
       lat: Number(s.latitude),
       lng: Number(s.longitude),
-      image: encodeURI(s.image || "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=500&q=80"),
+      image: sanitizeImageUrl(s.image),
       // Pre-formatted on the app side; no invented ratings, review counts or distances
       ratingText: escapeHtml(s.ratingText || "New"),
       distanceText: s.distanceText ? escapeHtml(s.distanceText) : "",
       isSelected: s.id === selectedSalonId,
     }));
 
-  const markersJson = JSON.stringify(sanitizedSalons);
+  const markersJson = JSON.stringify(sanitizedSalons)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e");
 
   return `
     <!DOCTYPE html>
@@ -393,9 +405,10 @@ export function generateMapHtml({
         // Listen for messages from React Native to animate/pan camera
         window.addEventListener('message', function(event) {
           try {
+            if (window.parent && event.source && event.source !== window.parent) return;
             var data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-            if (data && data.type === 'PAN_TO') {
-              map.flyTo([data.lat, data.lng], 14, { duration: 1.2 });
+            if (data && data.type === 'PAN_TO' && Number.isFinite(Number(data.lat)) && Number.isFinite(Number(data.lng))) {
+              map.flyTo([Number(data.lat), Number(data.lng)], 14, { duration: 1.2 });
             }
           } catch(e) {}
         });
@@ -430,8 +443,11 @@ export function recenterMap({ webViewRef, iframeId = "leaflet-map-iframe", lat, 
 /**
  * Parse postMessage events sent from WebView or iframe
  */
-export function parseMapMessage(event) {
+export function parseMapMessage(event, expectedSource = null) {
   try {
+    if (expectedSource && event?.source && event.source !== expectedSource) {
+      return null;
+    }
     const raw = event?.nativeEvent?.data || event?.data;
     if (!raw) return null;
     return typeof raw === "string" ? JSON.parse(raw) : raw;

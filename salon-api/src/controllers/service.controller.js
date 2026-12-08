@@ -25,10 +25,11 @@ const createService = async (req, res, next) => {
     if (!branch) {
       return next(new AppError("Branch not found", 404));
     }
-    // CHECK DUPLICATE — add this block
+    // CHECK DUPLICATE — escape regex metacharacters to prevent ReDoS/wildcard matching
+    const escapedName = String(req.body.name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const existing = await Service.findOne({
       branchId,
-      name: { $regex: new RegExp(`^${req.body.name}$`, "i") }, // case-insensitive
+      name: { $regex: new RegExp(`^${escapedName}$`, "i") }, // case-insensitive
       isActive: true,
     });
     if (existing) {
@@ -40,8 +41,28 @@ const createService = async (req, res, next) => {
       );
     }
 
+    const {
+      name,
+      description,
+      category,
+      price,
+      durationMinutes,
+      packageOfferTag,
+      includedServices,
+      image,
+      imageUrl,
+    } = req.body;
+
     const service = await Service.create({
-      ...req.body,
+      name,
+      description,
+      category,
+      price,
+      durationMinutes,
+      ...(packageOfferTag !== undefined ? { packageOfferTag } : {}),
+      ...(includedServices !== undefined ? { includedServices } : {}),
+      ...(image !== undefined ? { image } : {}),
+      ...(imageUrl !== undefined ? { imageUrl } : {}),
       branchId,
       salonId,
     });
@@ -93,10 +114,17 @@ const getServices = async (req, res, next) => {
 const getService = async (req, res, next) => {
   try {
     const { branchId, serviceId } = req.params;
+    const callerRole = req.user?.role?.name || req.user?.role;
+    const isCustomer = callerRole === "customer";
 
-    const service = await Service.findOne({ _id: serviceId, branchId })
-      .populate("eligibleStaff", "name email")
-      .lean();
+    let query = Service.findOne({ _id: serviceId, branchId });
+    if (isCustomer) {
+      query = query.select("-eligibleStaff");
+    } else {
+      query = query.populate("eligibleStaff", "name email");
+    }
+
+    const service = await query.lean();
 
     if (!service) {
       return next(new AppError("Service not found", 404));

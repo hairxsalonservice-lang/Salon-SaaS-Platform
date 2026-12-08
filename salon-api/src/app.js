@@ -42,6 +42,7 @@ require("./models/branch.model");
 require("./models/service.model");
 require("./models/slot.model");
 require("./models/appointment.model");
+require("./models/bookingIntent.model");
 require("./models/staffLeave.model");
 require("./models/notification.model");
 require("./models/ownerRegistrationRequest.model");
@@ -119,6 +120,31 @@ app.use("/api", limiter);
 // ================================
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));
+
+// Strip MongoDB operator keys ($...) and dotted keys from request inputs
+const sanitizeMongoInput = (value) => {
+  if (Array.isArray(value)) {
+    value.forEach(sanitizeMongoInput);
+    return value;
+  }
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) {
+      if (key.startsWith("$") || key.includes(".")) {
+        delete value[key];
+      } else {
+        sanitizeMongoInput(value[key]);
+      }
+    }
+  }
+  return value;
+};
+
+app.use((req, _res, next) => {
+  if (req.body) sanitizeMongoInput(req.body);
+  if (req.query) sanitizeMongoInput(req.query);
+  if (req.params) sanitizeMongoInput(req.params);
+  next();
+});
 
 // ================================
 // Request Logging & Timing & Prometheus Metrics

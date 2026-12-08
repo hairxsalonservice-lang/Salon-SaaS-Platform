@@ -40,6 +40,15 @@ const updateStaffValidator = [
   body('isActive')
     .optional()
     .isBoolean().withMessage('isActive must be true or false'),
+
+  body('newRole')
+    .optional()
+    .isString().withMessage('Role must be a string')
+    .isIn(['manager', 'staff']).withMessage('Role must be manager or staff'),
+
+  body('newBranchId')
+    .optional()
+    .isMongoId().withMessage('Invalid branch ID'),
 ]
 
 module.exports = { createStaffValidator, updateStaffValidator }

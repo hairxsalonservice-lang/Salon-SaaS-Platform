@@ -27,8 +27,24 @@ const createBranch = async (req, res, next) => {
       );
     }
 
+    const {
+      name,
+      address,
+      contactPhone,
+      contactEmail,
+      workingHours,
+      slotDurationMinutes,
+      advanceBookingDays,
+    } = req.body;
+
     const branch = await Branch.create({
-      ...req.body,
+      name,
+      address,
+      contactPhone,
+      ...(contactEmail !== undefined ? { contactEmail } : {}),
+      ...(workingHours !== undefined ? { workingHours } : {}),
+      ...(slotDurationMinutes !== undefined ? { slotDurationMinutes } : {}),
+      ...(advanceBookingDays !== undefined ? { advanceBookingDays } : {}),
       salonId,
     });
 

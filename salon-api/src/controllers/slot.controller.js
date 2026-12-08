@@ -129,9 +129,15 @@ const getSlots = async (req, res, next) => {
     const { branchId } = req.params;
     const { date, staffId, status } = req.query;
 
-    if (!date) {
+    if (!date || typeof date !== "string") {
       return next(new AppError("Date is required. Use ?date=YYYY-MM-DD", 400));
     }
+    if (staffId && typeof staffId !== "string") {
+      return next(new AppError("Invalid staffId", 400));
+    }
+
+    const callerRole = req.user?.role?.name || req.user?.role;
+    const isCustomer = callerRole === "customer";
 
     const padTime = (t) => {
       if (!t) return "00:00";
@@ -139,9 +145,9 @@ const getSlots = async (req, res, next) => {
       return `${parts[0].padStart(2, "0")}:${(parts[1] || "00").padStart(2, "0")}`;
     };
 
-    // Helper to format appointment details cleanly
+    // Helper to format appointment details cleanly (never expose customer PII to customer callers)
     const formatApptDetails = (appt) => {
-      if (!appt) return null;
+      if (!appt || isCustomer) return null;
       const custObj = typeof appt.customerId === "object" && appt.customerId ? appt.customerId : null;
       const custName = custObj?.name || appt.customerName || "Customer";
       const custPhone = custObj?.phone || appt.customerPhone || "";
@@ -300,8 +306,12 @@ const getSlots = async (req, res, next) => {
       ).catch((err) => console.warn("Failed async slot status sync (available):", err));
     }
 
-    // 4. Apply status filter if requested
-    if (status && status !== "all") {
+    // 4. Apply status filter if requested (customers may only view AVAILABLE slots)
+    if (isCustomer) {
+      slots = slots
+        .filter((s) => s.status === "AVAILABLE")
+        .map(({ appointmentDetails, appointmentId, ...safeSlot }) => safeSlot);
+    } else if (status && status !== "all") {
       slots = slots.filter((s) => s.status === status);
     } else if (!status) {
       // Default to AVAILABLE for customer app

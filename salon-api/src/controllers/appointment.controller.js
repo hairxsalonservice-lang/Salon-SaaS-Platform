@@ -307,7 +307,16 @@ const createStaffAppointment = async (req, res, next) => {
       return next(new AppError("Slot not found", 404));
     }
 
-    if (actorSalonId && String(slot.salonId) !== String(actorSalonId)) {
+    if (role === "owner") {
+      const ownsSalon = actorSalonId
+        ? String(slot.salonId) === String(actorSalonId)
+        : Boolean(await Salon.exists({ _id: slot.salonId, owner: req.user.userId }));
+      if (!ownsSalon) {
+        return next(
+          new AppError("Access denied. This slot is not in your salon.", 403),
+        );
+      }
+    } else if (!actorSalonId || String(slot.salonId) !== String(actorSalonId)) {
       return next(
         new AppError("Access denied. This slot is not in your salon.", 403),
       );

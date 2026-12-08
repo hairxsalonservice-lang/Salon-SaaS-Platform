@@ -222,12 +222,12 @@ export async function getCurrentLocation() {
     }
 
     try {
-      const res2 = await fetch("http://ip-api.com/json/");
+      const res2 = await fetch("https://ipwho.is/");
       const data2 = await res2.json();
-      if (data2 && data2.lat && data2.lon) {
+      if (data2 && data2.success !== false && data2.latitude && data2.longitude) {
         return {
-          latitude: data2.lat,
-          longitude: data2.lon,
+          latitude: data2.latitude,
+          longitude: data2.longitude,
           ipCity: cleanCityName(data2.city),
         };
       }
