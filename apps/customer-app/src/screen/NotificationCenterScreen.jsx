@@ -18,6 +18,7 @@ import { useTheme } from "../context/ThemeContext";
 import SwipeableNotificationItem from "../components/SwipeableNotificationItem";
 import { SkeletonBox } from "../components/SkeletonLoader";
 import { useAuth } from "../context/AuthContext";
+import { buildBookingParamsFromNotificationData } from "../services/notificationNavigation";
 
 function getDateBucket(dateStr) {
   const date = new Date(dateStr);
@@ -130,6 +131,14 @@ export default function NotificationCenterScreen({ navigate, onBack }) {
     const text = `${title} ${body} ${actionText}`;
 
     if (!navigate) return;
+
+    if (item?.data?.type === "booking.reminder") {
+      const bookingParams = buildBookingParamsFromNotificationData(item.data);
+      if (bookingParams) {
+        navigate("Booking", bookingParams);
+        return;
+      }
+    }
 
     if (actionText.includes("profile") || text.includes("complete profile")) {
       navigate("Profile");

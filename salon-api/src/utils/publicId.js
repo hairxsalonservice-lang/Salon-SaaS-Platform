@@ -18,6 +18,7 @@ const PUBLIC_ID_PREFIXES = {
   service: "SVC",
   slot: "SLT",
   appointment: "APT",
+  bookingIntent: "BKI",
   attendance: "ATT",
   staffLeave: "LV",
   notification: "NTF",

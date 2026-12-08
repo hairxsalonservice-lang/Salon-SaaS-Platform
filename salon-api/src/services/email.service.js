@@ -578,6 +578,77 @@ const sendRescheduleConfirmationEmail = async ({ to, customerName, salonName, se
 }
 
 /**
+ * Send Booking Reminder Email
+ * Sent when a customer selected a slot but did not complete the booking.
+ */
+const sendBookingReminderEmail = async ({ to, customerName, salonName, branchName, serviceName, staffName, date, time, price }) => {
+  if (!to) return
+
+  const displaySalon = salonName || 'Salon'
+  const displayService = serviceName || 'Service'
+  const subject = `Your slot at ${displaySalon} is still waiting`
+
+  const safeCustomer = escapeHtml(customerName || 'Valued Client')
+  const safeSalon = escapeHtml(displaySalon)
+  const safeBranch = branchName ? `(${escapeHtml(branchName)})` : ''
+  const safeService = escapeHtml(displayService)
+  const safeStaff = escapeHtml(staffName || 'Any Available Specialist')
+  const safeDate = escapeHtml(date || '')
+  const safeTime = time ? ` &nbsp;•&nbsp; ${escapeHtml(time)}` : ''
+  const safePrice = escapeHtml(price || '0')
+
+  const html = wrapTemplate('Complete Your Booking', `
+    <div class="badge badge-rescheduled">⏳ SLOT ON HOLD</div>
+    <h2 style="margin-top:0; color:#ffffff;">Still thinking it over, ${safeCustomer}?</h2>
+    <p style="color:#cbd5e1; font-size:14.5px; line-height:1.6;">
+      Your appointment for <strong style="color:#818cf8;">${safeService}</strong> at
+      <strong style="color:#ffffff;">${safeSalon}</strong> is still available, but we can
+      only hold your slot for a short time.
+    </p>
+
+    <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); border: 1px solid #6366f1; border-radius: 16px; padding: 20px; text-align: center; margin: 24px 0; box-shadow: 0 10px 25px rgba(99, 102, 241, 0.2);">
+      <p style="color: #a5b4fc; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 6px 0;">🗓 YOUR HELD SLOT</p>
+      <p style="color: #ffffff; font-size: 22px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">${safeDate}${safeTime}</p>
+    </div>
+
+    <div class="details-box">
+      <div class="detail-row">
+        <span class="detail-label">Salon</span>
+        <span class="detail-value" style="color:#818cf8; font-weight:700;">${safeSalon} ${safeBranch}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Service</span>
+        <span class="detail-value" style="color:#ffffff; font-weight:700;">${safeService}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Specialist</span>
+        <span class="detail-value">${safeStaff}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Price</span>
+        <span class="detail-value" style="color:#34d399;">₹${safePrice}</span>
+      </div>
+    </div>
+
+    <div style="background: rgba(129, 140, 248, 0.1); border: 1px solid rgba(129, 140, 248, 0.3); border-radius: 12px; padding: 16px; text-align: center; margin-top: 20px;">
+      <p style="color: #818cf8; font-weight: 600; margin: 0 0 6px 0; font-size: 14px;">Open the HairX app to complete your booking.</p>
+      <p style="color: #94a3b8; font-size: 12.5px; margin: 0;">If your slot is no longer available, you can pick another time in the app.</p>
+    </div>
+  `)
+
+  await dispatchEmail({
+    from: EMAIL_FROM,
+    to,
+    subject,
+    text: `Your ${displayService} slot at ${displaySalon} on ${date} ${time ? `at ${time}` : ''} is still waiting. Open the HairX app to complete your booking before the slot is released.`,
+    html,
+    metadata: {
+      logType: 'BOOKING_REMINDER',
+    },
+  })
+}
+
+/**
  * Send Owner Registration Received Email (Thanks & Pending Approval)
  */
 const sendOwnerRegistrationReceivedEmail = async ({ to, ownerName, salonName }) => {
@@ -936,6 +1007,7 @@ module.exports = {
   sendBookingConfirmationEmail,
   sendAppointmentStatusEmail,
   sendRescheduleConfirmationEmail,
+  sendBookingReminderEmail,
   sendNewBookingAlertToSalon,
   sendOwnerRegistrationReceivedEmail,
   sendOwnerRegistrationApprovedEmail,

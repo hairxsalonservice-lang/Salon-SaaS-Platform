@@ -11,6 +11,12 @@ const {
   rescheduleAppointment
 } = require('../controllers/appointment.controller')
 
+const {
+  saveBookingIntent,
+  getBookingIntent,
+  removeBookingIntent,
+} = require('../controllers/bookingIntent.controller')
+
 const authenticate = require('../middleware/authenticate')
 const checkPermission = require('../middleware/checkPermission')
 const { requireAppointmentScope } = require('../middleware/checkScope')
@@ -22,6 +28,12 @@ const { bookAppointmentValidator, staffBookingValidator } = require('../validato
 const { apiLimiter, bookingLimiter } = require('../middleware/rateLimiter.middleware')
 
 router.use(authenticate)
+
+// Abandoned-booking tracking. Declared before /:appointmentId so the static
+// /intent path always wins.
+router.post('/intent', apiLimiter, saveBookingIntent)
+router.get('/intent', apiLimiter, getBookingIntent)
+router.delete('/intent', apiLimiter, removeBookingIntent)
 
 router.post('/',
   bookingLimiter,

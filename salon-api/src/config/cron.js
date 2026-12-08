@@ -29,6 +29,28 @@ const initCronJobs = () => {
     await cleanupPastSlots();
   });
 
+  // --------------------------------
+  // Abandoned booking reminders — runs every 5 minutes
+  // Sends the 30-minute reminder for customers who selected a slot but did
+  // not book, unless they have booked anything in the meantime.
+  // --------------------------------
+  cron.schedule("*/5 * * * *", async () => {
+    try {
+      const {
+        runBookingReminderSweep,
+      } = require("../services/bookingIntent.service");
+      const stats = await runBookingReminderSweep();
+
+      if (stats.reminded || stats.suppressed || stats.expired) {
+        logger.info(
+          `Booking reminder sweep — reminded: ${stats.reminded}, suppressed: ${stats.suppressed}, expired: ${stats.expired}`,
+        );
+      }
+    } catch (error) {
+      logger.error(`Booking reminder sweep failed: ${error.message}`);
+    }
+  });
+
   logger.info("Cron jobs initialized");
 };
 

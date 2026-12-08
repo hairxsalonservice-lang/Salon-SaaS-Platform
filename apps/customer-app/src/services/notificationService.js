@@ -128,6 +128,22 @@ export const notificationService = {
     return () => sub.remove();
   },
 
+  // The tap that launched the app from a cold start is not delivered through
+  // the response listener, so read (and consume) it once on startup.
+  getInitialNotificationData: async () => {
+    if (Platform.OS === "web" || isExpoGo || !Notifications) return null;
+    try {
+      const response = await Notifications.getLastNotificationResponseAsync();
+      if (!response) return null;
+      if (Notifications.clearLastNotificationResponseAsync) {
+        await Notifications.clearLastNotificationResponseAsync();
+      }
+      return response?.notification?.request?.content?.data || null;
+    } catch {
+      return null;
+    }
+  },
+
   sendPushNotification: async ({ title, body, data = {} }) => {
     try {
       if (Platform.OS === "web") {
