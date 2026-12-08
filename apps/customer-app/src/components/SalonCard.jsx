@@ -164,78 +164,107 @@ function SalonCard({ salon, onPress, isHorizontal = false, index = 0, variant = 
     );
   }
 
-  // ── Full-bleed card (editorial, immersive) ───────────────────
+  // ── District Inset-Photo Luxury Editorial Card ──
+  const cardBg = isDark ? (theme.surface || "#161423") : (theme.surface || "#FFFFFF");
+  const cardBorder = isDark ? "rgba(167, 139, 250, 0.18)" : "rgba(94, 53, 177, 0.10)";
+  const dividerColor = isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(94, 53, 177, 0.08)";
+  const titleColor = isDark ? "#FFFFFF" : (theme.ink || "#151226");
+  const subColor = isDark ? "#9F99B8" : "#6D6782";
+  const goldColor = theme.gold || "#F5C451";
+  const mediaHeight = isHorizontal ? 146 : 176;
+
   return (
     <BouncyButton
-      style={[s.card, isHorizontal ? s.horizontal : s.full]}
+      style={[
+        s.card,
+        isHorizontal ? s.horizontal : s.full,
+        {
+          backgroundColor: cardBg,
+          borderColor: cardBorder,
+          shadowColor: isDark ? "#000000" : "#5E35B1",
+          shadowOpacity: isDark ? 0.34 : 0.10,
+        },
+      ]}
       onPress={handlePress}
-      activeOpacity={0.95}
+      activeOpacity={0.94}
     >
-      {/* Full-bleed cover image */}
-      <Image source={coverImage} style={s.coverImage} contentFit="cover" placeholder={{ blurhash: BLURHASH }} transition={400} cachePolicy="memory-disk" recyclingKey={salon._id || salon.id} />
+      {/* Inset Rounded Media Frame — clean & unobstructed */}
+      <View style={[s.mediaWrap, { height: mediaHeight }]}>
+        <Image
+          source={coverImage}
+          style={s.coverImage}
+          contentFit="cover"
+          placeholder={{ blurhash: BLURHASH }}
+          transition={350}
+          cachePolicy="memory-disk"
+          recyclingKey={salon._id || salon.id}
+        />
 
-      {/* Top overlay: rating + heart */}
-      <View style={s.topRow}>
-        <View style={s.ratingChip}>
-          <Ionicons name="star" size={11} color="#FBBF24" />
-          <Text style={s.ratingText}>
-            {isNew ? "New" : ratingStr}
-          </Text>
-          {!isNew && reviewsCount > 0 && (
-            <Text style={s.reviewCount}>({reviewsCount})</Text>
-          )}
-        </View>
+        {/* Subtle bottom depth vignette */}
+        <LinearGradient
+          colors={["transparent", "rgba(12, 10, 22, 0.28)"]}
+          locations={[0.55, 1]}
+          style={StyleSheet.absoluteFill}
+        />
 
+        {/* Only Favorite Heart on top-right so the photo breathes */}
         <AppleTouchable style={s.heartBtn} onPress={handleFavPress} scaleTo={0.88} hapticType="medium">
-          <AnimatedHeart filled={isFav} size={17} />
+          <AnimatedHeart filled={isFav} size={16} />
         </AppleTouchable>
       </View>
 
-      {/* Top-rated badge */}
-      {isTopRated && (
-        <View style={s.topRatedBadge}>
-          <Ionicons name="sparkles" size={10} color="#FBBF24" />
-          <Text style={s.topRatedText}>Guest Favourite</Text>
-        </View>
-      )}
-
-      {/* Bottom gradient overlay with info */}
-      <LinearGradient
-        colors={["transparent", "rgba(0,0,0,0.75)"]}
-        locations={[0, 1]}
-        style={s.gradientOverlay}
-      >
-        <View style={s.bottomInfo}>
-          {/* Name row */}
-          <View style={s.nameRow}>
-            <Text style={s.salonName} numberOfLines={1}>{salon.name}</Text>
-            {lowestServicePrice !== null && (
-              <View style={s.priceTag}>
-                <Text style={s.priceFrom}>from</Text>
-                <Text style={s.priceValue}>₹{lowestServicePrice}</Text>
-              </View>
-            )}
-          </View>
-
-          {/* Meta row */}
-          <View style={s.bottomMeta}>
-            <View style={s.inlineRow}>
-              <Ionicons name="location-outline" size={12} color="rgba(255,255,255,0.7)" />
-              <Text style={s.locationText} numberOfLines={1}>{rawAddress}</Text>
-            </View>
-            <View style={s.statusDot}>
-              <View style={[s.dot, { backgroundColor: isOpen ? "#34D399" : "#F87171" }]} />
-              <Text style={s.statusText}>{isOpen ? "Open" : "Closed"}</Text>
-            </View>
-            {distance && (
-              <View style={s.inlineRow}>
-                <Ionicons name="navigate-outline" size={10} color="rgba(255,255,255,0.6)" />
-                <Text style={s.distText}>{distance}</Text>
-              </View>
+      {/* Clean Editorial Info Block */}
+      <View style={s.infoBody}>
+        {/* Row 1: Salon Name + Inline Rating */}
+        <View style={s.nameRow}>
+          <Text style={[s.salonName, { color: titleColor }]} numberOfLines={1}>
+            {salon.name}
+          </Text>
+          <View style={s.ratingInline}>
+            <Ionicons name="star" size={12} color={goldColor} />
+            <Text style={[s.ratingText, { color: titleColor }]}>
+              {isNew ? "New" : ratingStr}
+            </Text>
+            {!isNew && reviewsCount > 0 && (
+              <Text style={[s.reviewCount, { color: subColor }]}>({reviewsCount})</Text>
             )}
           </View>
         </View>
-      </LinearGradient>
+
+        {/* Row 2: Location & Distance */}
+        <View style={s.locationRow}>
+          <Ionicons name="location-outline" size={12} color={subColor} />
+          <Text style={[s.locationText, { color: subColor }]} numberOfLines={1}>
+            {rawAddress || "Nearby"}
+            {distance ? ` • ${distance}` : ""}
+          </Text>
+        </View>
+
+        {/* Row 3: Subtle Hairline Footer — Status/Badge + Starting Price */}
+        <View style={[s.footerRow, { borderTopColor: dividerColor }]}>
+          <View style={s.footerLeft}>
+            <View style={[s.dot, { backgroundColor: isOpen ? "#34D399" : "#F87171" }]} />
+            <Text style={[s.statusText, { color: isOpen ? "#34D399" : "#F87171" }]}>
+              {isOpen ? "Open now" : "Closed"}
+            </Text>
+            {isTopRated ? (
+              <>
+                <View style={[s.metaDot, { backgroundColor: subColor }]} />
+                <Text style={[s.topRatedInline, { color: goldColor }]}>Top Rated</Text>
+              </>
+            ) : null}
+          </View>
+
+          {lowestServicePrice !== null ? (
+            <View style={s.priceInline}>
+              <Text style={[s.priceFrom, { color: subColor }]}>Starts </Text>
+              <Text style={[s.priceValue, { color: isDark ? goldColor : titleColor }]}>
+                ₹{lowestServicePrice}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
     </BouncyButton>
   );
 }
@@ -243,176 +272,141 @@ function SalonCard({ salon, onPress, isHorizontal = false, index = 0, variant = 
 export default memo(SalonCard);
 
 // ── Styles ─────────────────────────────────────────────────────
-const CARD_HEIGHT = 220;
-const CARD_RADIUS = R.lg;
+const CARD_RADIUS = 24;
 
 const s = StyleSheet.create({
-  // Full-bleed card
+  // Inset-photo District luxury card
   card: {
-    height: CARD_HEIGHT,
     borderRadius: CARD_RADIUS,
-    overflow: "hidden",
+    padding: 8,
     marginBottom: 16,
-    backgroundColor: "#141414",
+    borderWidth: 1,
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 18,
+    elevation: 5,
   },
   horizontal: {
-    width: SCREEN_WIDTH * 0.78,
+    width: Math.round(SCREEN_WIDTH * 0.72),
     marginRight: 14,
   },
   full: {
     width: "100%",
+  },
+  mediaWrap: {
+    width: "100%",
+    borderRadius: 16,
+    position: "relative",
+    overflow: "hidden",
+    backgroundColor: "#1D1930",
   },
   coverImage: {
     ...StyleSheet.absoluteFillObject,
     width: "100%",
     height: "100%",
   },
-
-  // Top row (rating + heart)
-  topRow: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    zIndex: 2,
-  },
-  ratingChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
-    backdropFilter: "blur(8)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  ratingText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontFamily: "Oswald_700Bold",
-    letterSpacing: 0.2,
-  },
-  reviewCount: {
-    color: "rgba(255,255,255,0.55)",
-    fontSize: 11,
-    fontFamily: "DMSans_400Regular",
-  },
   heartBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(15, 12, 28, 0.56)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.22)",
     alignItems: "center",
     justifyContent: "center",
-  },
-
-  // Top-rated badge
-  topRatedBadge: {
-    position: "absolute",
-    top: 12,
-    left: "50%",
-    transform: [{ translateX: -50 }],
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
     zIndex: 2,
   },
-  topRatedText: {
-    color: "#FBBF24",
-    fontSize: 10,
-    fontFamily: "DMSans_600SemiBold",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
 
-  // Gradient overlay
-  gradientOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: CARD_HEIGHT * 0.55,
-    justifyContent: "flex-end",
-    zIndex: 1,
-  },
-  bottomInfo: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
+  // Clean info body
+  infoBody: {
+    paddingHorizontal: 6,
+    paddingTop: 10,
+    paddingBottom: 4,
   },
   nameRow: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 6,
+    marginBottom: 4,
+    gap: 8,
   },
   salonName: {
-    fontFamily: "Oswald_600SemiBold",
-    fontSize: 20,
-    color: "#FFFFFF",
+    fontFamily: "DMSans_700Bold",
+    fontSize: 16,
     flex: 1,
-    marginRight: 8,
-    letterSpacing: 0.3,
-    textShadowColor: "rgba(0,0,0,0.3)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    letterSpacing: -0.25,
   },
-  priceTag: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 3,
-  },
-  priceFrom: {
-    color: "rgba(255,255,255,0.5)",
-    fontSize: 10,
-    fontFamily: "DMSans_400Regular",
-  },
-  priceValue: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontFamily: "Oswald_700Bold",
-    letterSpacing: 0.2,
-  },
-
-  // Bottom meta
-  bottomMeta: {
+  ratingInline: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 3,
   },
-  locationText: {
-    color: "rgba(255,255,255,0.75)",
-    fontSize: 12,
+  ratingText: {
+    fontSize: 12.5,
+    fontFamily: "DMSans_700Bold",
+  },
+  reviewCount: {
+    fontSize: 11,
     fontFamily: "DMSans_400Regular",
-    flexShrink: 1,
   },
-  statusDot: {
+  locationRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+    marginBottom: 10,
+  },
+  locationText: {
+    fontSize: 12,
+    fontFamily: "DMSans_400Regular",
+    flex: 1,
+  },
+
+  // Hairline footer
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
   },
   dot: {
     width: 5,
     height: 5,
-    borderRadius: 3,
+    borderRadius: 2.5,
   },
   statusText: {
-    color: "rgba(255,255,255,0.75)",
-    fontSize: 11,
-    fontFamily: "DMSans_500Medium",
+    fontSize: 11.5,
+    fontFamily: "DMSans_600SemiBold",
   },
-  distText: {
-    color: "rgba(255,255,255,0.6)",
+  metaDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    opacity: 0.55,
+  },
+  topRatedInline: {
+    fontSize: 11,
+    fontFamily: "DMSans_700Bold",
+    letterSpacing: 0.2,
+  },
+  priceInline: {
+    flexDirection: "row",
+    alignItems: "baseline",
+  },
+  priceFrom: {
     fontSize: 11,
     fontFamily: "DMSans_400Regular",
+  },
+  priceValue: {
+    fontSize: 13.5,
+    fontFamily: "DMSans_700Bold",
   },
 
   // Shared

@@ -12,7 +12,10 @@ import {
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useTheme } from "../context/ThemeContext";
+import { triggerHaptic } from "../theme/appleMotion";
 import { PLATFORM_RADIUS, PLATFORM_SHADOWS, isIOS } from "../theme/platform";
 import { useLocationStore } from "../store/useLocationStore";
 import { browseService } from "../services/browseService";
@@ -23,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import mapService from "../services/mapService";
 import ComingSoonLocation from "../components/ComingSoonLocation";
-import { C } from "../theme";
+import { FF } from "../theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CARD_WIDTH = SCREEN_WIDTH * 0.78;
@@ -32,12 +35,12 @@ const LIVE_CITIES = ["brahmapur", "bhubaneswar"];
 
 // ids are the service.category values the API filters on
 const CATEGORIES = [
-  { id: "all", label: "All", icon: "✨" },
-  { id: "combo", label: "Combos", icon: "🎁" },
-  { id: "hair", label: "Haircut", icon: "✂️" },
-  { id: "skin", label: "Facials", icon: "🧴" },
-  { id: "nails", label: "Nails", icon: "💅" },
-  { id: "spa", label: "Spa", icon: "🌿" },
+  { id: "all", label: "All", icon: "sparkles-outline" },
+  { id: "combo", label: "Combos", icon: "gift-outline" },
+  { id: "hair", label: "Haircut", icon: "cut-outline" },
+  { id: "skin", label: "Facials", icon: "water-outline" },
+  { id: "nails", label: "Nails", icon: "color-wand-outline" },
+  { id: "spa", label: "Spa", icon: "leaf-outline" },
 ];
 
 // FilterModal "service type" ids -> API categories
@@ -85,6 +88,9 @@ export default function MapScreen({ navigate, isActive = false }) {
   const styles = useMemo(() => getStyles(theme, isDark, insets), [theme, isDark, insets]);
   const bottomBarInset = Math.max(insets.bottom, 10) + 68;
   const iconColor = theme.ink;
+  const primaryColor = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onPrimary = theme?.onPrimary || "#FFFFFF";
+  const goldColor = theme?.gold || (isDark ? "#F5C451" : "#E09F1F");
 
   const selectedCity = useLocationStore((state) => state.selectedCity);
   const locationDetails = useLocationStore((state) => state.locationDetails);
@@ -255,7 +261,11 @@ export default function MapScreen({ navigate, isActive = false }) {
   handleMapMessageRef.current = handleMapMessage;
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    const listener = (e) => handleMapMessageRef.current(e);
+    const listener = (e) => {
+      const iframe = typeof document !== "undefined" ? document.getElementById("leaflet-map-iframe") : null;
+      if (iframe?.contentWindow && e.source !== iframe.contentWindow) return;
+      handleMapMessageRef.current(e);
+    };
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);
   }, []);
@@ -366,15 +376,38 @@ export default function MapScreen({ navigate, isActive = false }) {
     );
   };
 
+  const topInset = Math.max(insets?.top || 0, Platform.OS === "android" ? StatusBar.currentHeight || 24 : 16) + 8;
+
   return (
     <View style={styles.container}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
+
+      {/* Top Scrim for legibility over map */}
+      <LinearGradient
+        colors={
+          isDark
+            ? ["rgba(12,11,19,0.85)", "rgba(12,11,19,0.45)", "rgba(12,11,19,0)"]
+            : ["rgba(248,247,251,0.92)", "rgba(248,247,251,0.55)", "rgba(248,247,251,0)"]
+        }
+        locations={[0, 0.55, 1]}
+        style={[styles.topScrim, { height: topInset + (isCityLive ? 165 : 70) }]}
+        pointerEvents="none"
+      />
 
       {/* HEADER OVERLAY */}
-      <View style={[styles.headerOverlay, { paddingTop: Math.max(insets?.top || 20, 20) + 12 }]} pointerEvents="box-none">
+      <View style={[styles.headerOverlay, { paddingTop: topInset }]} pointerEvents="box-none">
         <View style={styles.topRow} pointerEvents="box-none">
-          <TouchableOpacity activeOpacity={0.8} onPress={() => setLocationModalVisible(true)} style={styles.locationPill}>
-            <Ionicons name="location" size={16} color={theme.primary} style={{ marginRight: 6 }} />
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={() => {
+              triggerHaptic("selection");
+              setLocationModalVisible(true);
+            }}
+            style={styles.locationPill}
+          >
+            <View style={[styles.locationPinDot, { backgroundColor: primaryColor + "1A" }]}>
+              <Ionicons name="location" size={15} color={primaryColor} />
+            </View>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <Text style={styles.locationCityText} numberOfLines={1}>{locationTitle || "Choose city"}</Text>
@@ -383,14 +416,30 @@ export default function MapScreen({ navigate, isActive = false }) {
               <Text style={styles.locationAreaText} numberOfLines={1}>{locationSubtitle}</Text>
             </View>
           </TouchableOpacity>
+
           {isCityLive && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={styles.notificationBtn}
-              onPress={() => navigate && navigate("NotificationCenter")}
-            >
-              <Ionicons name="notifications-outline" size={20} color={iconColor} />
-            </TouchableOpacity>
+            <View style={styles.topRightBtns}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={styles.iconCircleBtn}
+                onPress={() => {
+                  triggerHaptic("selection");
+                  navigate && navigate("AllSalons", { city: selectedCity });
+                }}
+              >
+                <Ionicons name="list-outline" size={19} color={iconColor} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={styles.iconCircleBtn}
+                onPress={() => {
+                  triggerHaptic("selection");
+                  navigate && navigate("NotificationCenter");
+                }}
+              >
+                <Ionicons name="notifications-outline" size={19} color={iconColor} />
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -398,30 +447,66 @@ export default function MapScreen({ navigate, isActive = false }) {
           <>
             {/* Search Pill */}
             <View style={styles.searchPill}>
-              <Ionicons name="search-outline" size={18} color={theme.muted} style={{ marginRight: 8 }} />
-              <TouchableOpacity activeOpacity={1} onPress={() => navigate && navigate("Explore")} style={{ flex: 1, paddingVertical: 14 }}>
-                <Text style={{ fontSize: 14, fontFamily: "DMSans_400Regular", color: theme.muted }}>
-                  Search by salon name...
-                </Text>
+              <Ionicons name="search-outline" size={17} color={theme.muted} style={{ marginRight: 8 }} />
+              <TouchableOpacity
+                activeOpacity={1}
+                onPress={() => navigate && navigate("Explore")}
+                style={{ flex: 1, paddingVertical: 12 }}
+              >
+                <Text style={styles.searchPlaceholder}>Search salons, services…</Text>
               </TouchableOpacity>
-              <TouchableOpacity activeOpacity={0.7} onPress={() => setFilterModalVisible(true)} style={styles.filterIconButton}>
-                <Ionicons name="options-outline" size={18} color={iconColor} />
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => {
+                  triggerHaptic("selection");
+                  setFilterModalVisible(true);
+                }}
+                style={[
+                  styles.filterIconButton,
+                  activeFilterCount > 0 && { backgroundColor: primaryColor + "1F" },
+                ]}
+              >
+                <Ionicons
+                  name="options-outline"
+                  size={17}
+                  color={activeFilterCount > 0 ? primaryColor : iconColor}
+                />
                 {activeFilterCount > 0 && (
-                  <View style={styles.filterBadge}>
-                    <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+                  <View style={[styles.filterBadge, { backgroundColor: primaryColor }]}>
+                    <Text style={[styles.filterBadgeText, { color: onPrimary }]}>{activeFilterCount}</Text>
                   </View>
                 )}
               </TouchableOpacity>
             </View>
 
             {/* Categories */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingBottom: 10 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginTop: 10, flexGrow: 0 }}
+              contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 8 }}
+            >
               {CATEGORIES.map((cat) => {
                 const isSelected = selectedCategory === cat.id;
                 return (
-                  <TouchableOpacity key={cat.id} onPress={() => setSelectedCategory(cat.id)} activeOpacity={0.85} style={[styles.catPill, isSelected ? styles.catPillActive : styles.catPillInactive]}>
-                    <Text style={{ fontSize: 13, marginRight: 5 }}>{cat.icon}</Text>
-                    <Text style={[styles.catText, isSelected ? styles.catTextActive : styles.catTextInactive]}>{cat.label}</Text>
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => {
+                      triggerHaptic("selection");
+                      setSelectedCategory(cat.id);
+                    }}
+                    activeOpacity={0.85}
+                    style={[styles.catPill, isSelected ? styles.catPillActive : styles.catPillInactive]}
+                  >
+                    <Ionicons
+                      name={cat.icon}
+                      size={13}
+                      color={isSelected ? onPrimary : primaryColor}
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text style={[styles.catText, isSelected ? styles.catTextActive : styles.catTextInactive]}>
+                      {cat.label}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -471,14 +556,14 @@ export default function MapScreen({ navigate, isActive = false }) {
             <WebView
               key={isDark ? "map-dark" : "map-light"}
               ref={webViewRef}
-              originWhitelist={["*"]}
+              originWhitelist={["https://localhost", "about:blank"]}
               source={{ html: mapHtml, baseUrl: "https://localhost" }}
               style={{ flex: 1, width: "100%", height: "100%", backgroundColor: theme.canvas }}
               onMessage={handleMapMessage}
               javaScriptEnabled={true}
               domStorageEnabled={true}
               scalesPageToFit={false}
-              mixedContentMode="always"
+              mixedContentMode="never"
               cacheEnabled={false}
             />
           )}
@@ -492,12 +577,55 @@ export default function MapScreen({ navigate, isActive = false }) {
 
           {renderNotice()}
 
+          {/* Nearby Pinned Salons Preview Strip */}
+          {!loading && pinned.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={[styles.previewStrip, { bottom: bottomBarInset + 12 }]}
+              contentContainerStyle={styles.previewStripContent}
+            >
+              {pinned.slice(0, 12).map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.previewCard}
+                  activeOpacity={0.9}
+                  onPress={() => {
+                    triggerHaptic("selection");
+                    openSalon(item.id);
+                  }}
+                >
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={styles.previewThumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.previewThumb, styles.previewThumbFallback]}>
+                      <Ionicons name="sparkles" size={18} color={primaryColor} />
+                    </View>
+                  )}
+                  <View style={styles.previewInfo}>
+                    <Text style={styles.previewName} numberOfLines={1}>{item.name}</Text>
+                    <View style={styles.previewMetaRow}>
+                      <Ionicons name="star" size={11} color={goldColor} />
+                      <Text style={styles.previewMetaText} numberOfLines={1}>
+                        {item.ratingText}{item.distanceText ? ` · ${item.distanceText}` : ""}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={15} color={theme.muted} />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          ) : null}
+
           {/* Floating Map Controls */}
           {locationNotice ? (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => locateUser()}
-              style={[styles.locationNotice, { bottom: bottomBarInset + 72 }]}
+              style={[
+                styles.locationNotice,
+                { bottom: bottomBarInset + (pinned.length > 0 && !loading ? 156 : 72) },
+              ]}
             >
               <Ionicons name="location-outline" size={15} color={theme.primary} />
               <Text style={styles.locationNoticeText}>{locationNotice}</Text>
@@ -506,16 +634,22 @@ export default function MapScreen({ navigate, isActive = false }) {
 
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => locateUser()}
+            onPress={() => {
+              triggerHaptic("selection");
+              locateUser();
+            }}
             disabled={locating}
             accessibilityRole="button"
             accessibilityLabel="Show my current location"
-            style={[styles.mapControlButton, { bottom: bottomBarInset + 16 }]}
+            style={[
+              styles.mapControlButton,
+              { bottom: bottomBarInset + (pinned.length > 0 && !loading ? 100 : 16) },
+            ]}
           >
             {locating ? (
               <ActivityIndicator size="small" color={theme.primary} />
             ) : (
-              <Ionicons name="locate-outline" size={20} color={iconColor} />
+              <Ionicons name="locate" size={20} color={primaryColor} />
             )}
           </TouchableOpacity>
         </View>
@@ -543,18 +677,27 @@ export default function MapScreen({ navigate, isActive = false }) {
 }
 
 function getStyles(p, isDark, insets) {
-  const pillBg = p.surface;
+  const pillBg = isDark ? "rgba(21, 20, 33, 0.94)" : "rgba(255, 255, 255, 0.96)";
+  const border = p.hairline || (isDark ? "rgba(255,255,255,0.09)" : "#EAE6F3");
+  const primary = p.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onPrimary = p.onPrimary || "#FFFFFF";
   const pillShadow = isIOS
-    ? { shadowColor: C.ink, shadowOffset: { width: 0, height: 4 }, shadowOpacity: isDark ? 0.3 : 0.1, shadowRadius: 12 }
+    ? { shadowColor: "#000000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: isDark ? 0.35 : 0.12, shadowRadius: 14 }
     : {};
-  const pillElevation = isIOS ? {} : { elevation: 4 };
+  const pillElevation = isIOS ? {} : { elevation: 5 };
 
   return StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: p.canvas,
     },
-
+    topScrim: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 10,
+    },
     headerOverlay: {
       position: "absolute",
       top: 0,
@@ -567,34 +710,52 @@ function getStyles(p, isDark, insets) {
       alignItems: "center",
       justifyContent: "space-between",
       paddingHorizontal: 16,
-      marginBottom: 16,
+      marginBottom: 10,
     },
     locationPill: {
       flexDirection: "row",
       alignItems: "center",
       backgroundColor: pillBg,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderRadius: PLATFORM_RADIUS.pill,
+      borderWidth: 1,
+      borderColor: border,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 9999,
       ...pillShadow,
       ...pillElevation,
-      maxWidth: "80%",
+      maxWidth: "70%",
+    },
+    locationPinDot: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 8,
     },
     locationCityText: {
-      fontSize: 15,
-      fontFamily: "Oswald_700Bold",
+      fontSize: 14,
+      fontFamily: "DMSans_600SemiBold",
       color: p.ink,
     },
     locationAreaText: {
-      fontSize: 12,
+      fontSize: 11.5,
+      fontFamily: "DMSans_400Regular",
       color: p.muted,
-      marginTop: 2,
+      marginTop: 1,
     },
-    notificationBtn: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+    topRightBtns: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    iconCircleBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       backgroundColor: pillBg,
+      borderWidth: 1,
+      borderColor: border,
       alignItems: "center",
       justifyContent: "center",
       ...pillShadow,
@@ -604,67 +765,132 @@ function getStyles(p, isDark, insets) {
       flexDirection: "row",
       alignItems: "center",
       backgroundColor: pillBg,
-      borderRadius: PLATFORM_RADIUS.pill,
-      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: border,
+      borderRadius: 16,
+      paddingHorizontal: 14,
       marginHorizontal: 16,
-      height: 48,
+      height: 46,
       ...pillShadow,
       ...pillElevation,
     },
+    searchPlaceholder: {
+      fontSize: 14,
+      fontFamily: "DMSans_400Regular",
+      color: p.muted,
+    },
     filterIconButton: {
-      padding: 6,
+      width: 34,
+      height: 34,
       marginLeft: 6,
-      backgroundColor: isDark ? p.hairline : p.hairlineSoft || C.border,
-      borderRadius: 16,
+      backgroundColor: p.surfaceStrong || (isDark ? "#1D1B2B" : "#F1EEF8"),
+      borderRadius: 11,
+      alignItems: "center",
+      justifyContent: "center",
       position: "relative",
     },
     filterBadge: {
       position: "absolute",
-      top: -2,
-      right: -2,
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      backgroundColor: p.error,
+      top: -4,
+      right: -4,
+      minWidth: 16,
+      height: 16,
+      borderRadius: 8,
+      paddingHorizontal: 4,
       alignItems: "center",
       justifyContent: "center",
-      borderWidth: 1,
+      borderWidth: 1.5,
       borderColor: pillBg,
     },
     filterBadgeText: {
-      fontSize: 8,
-      fontFamily: "Oswald_700Bold",
-      color: C.textLight,
+      fontSize: 9,
+      fontFamily: "DMSans_600SemiBold",
     },
 
     catPill: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: PLATFORM_RADIUS.pill,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
+      borderRadius: 9999,
+      borderWidth: 1,
       ...PLATFORM_SHADOWS.sm,
     },
     catPillActive: {
-      backgroundColor: p.primary,
+      backgroundColor: primary,
+      borderColor: primary,
     },
     catPillInactive: {
       backgroundColor: pillBg,
+      borderColor: border,
     },
     catText: {
-      fontSize: 13,
-      fontFamily: "Oswald_600SemiBold",
+      fontSize: 12.5,
+      fontFamily: "DMSans_600SemiBold",
     },
     catTextActive: {
-      color: C.textLight,
+      color: onPrimary,
     },
     catTextInactive: {
-      color: p.body,
+      color: p.ink,
     },
 
     mapContainer: {
       flex: 1,
       position: "relative",
+    },
+    previewStrip: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      zIndex: 15,
+    },
+    previewStripContent: {
+      paddingHorizontal: 16,
+      gap: 10,
+    },
+    previewCard: {
+      width: 244,
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: pillBg,
+      borderWidth: 1,
+      borderColor: border,
+      borderRadius: 18,
+      padding: 10,
+      ...pillShadow,
+      ...pillElevation,
+    },
+    previewThumb: {
+      width: 52,
+      height: 52,
+      borderRadius: 13,
+      backgroundColor: p.surfaceStrong || "#1D1B2B",
+      marginRight: 10,
+    },
+    previewThumbFallback: {
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    previewInfo: {
+      flex: 1,
+      marginRight: 6,
+    },
+    previewName: {
+      fontSize: 14,
+      fontFamily: "DMSans_600SemiBold",
+      color: p.ink,
+      marginBottom: 3,
+    },
+    previewMetaRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    previewMetaText: {
+      fontSize: 12,
+      fontFamily: "DMSans_400Regular",
+      color: p.muted,
     },
     mapControlButton: {
       position: "absolute",
@@ -673,6 +899,8 @@ function getStyles(p, isDark, insets) {
       height: 44,
       borderRadius: 22,
       backgroundColor: pillBg,
+      borderWidth: 1,
+      borderColor: border,
       alignItems: "center",
       justifyContent: "center",
       ...pillShadow,
@@ -688,6 +916,8 @@ function getStyles(p, isDark, insets) {
       alignItems: "center",
       gap: 6,
       backgroundColor: pillBg,
+      borderWidth: 1,
+      borderColor: border,
       borderRadius: PLATFORM_RADIUS.button,
       paddingHorizontal: 12,
       paddingVertical: 9,
@@ -697,7 +927,7 @@ function getStyles(p, isDark, insets) {
     },
     locationNoticeText: {
       flex: 1,
-      fontSize: 11,
+      fontSize: 11.5,
       fontFamily: "DMSans_400Regular",
       color: p.body,
     },
@@ -705,22 +935,24 @@ function getStyles(p, isDark, insets) {
     emptyCard: {
       alignSelf: "center",
       width: CARD_WIDTH,
-      backgroundColor: p.surface,
-      borderRadius: PLATFORM_RADIUS.lg,
+      backgroundColor: pillBg,
+      borderWidth: 1,
+      borderColor: border,
+      borderRadius: 20,
       padding: 16,
       alignItems: "center",
       justifyContent: "center",
     },
     emptyTitle: {
-      fontSize: 14,
-      fontFamily: "Oswald_700Bold",
+      fontSize: 15,
+      fontFamily: FF.display,
       color: p.ink,
     },
     emptySub: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontFamily: "DMSans_400Regular",
       color: p.muted,
-      marginTop: 2,
+      marginTop: 3,
     },
     noticeCard: {
       position: "absolute",
@@ -728,15 +960,15 @@ function getStyles(p, isDark, insets) {
     },
     noticeBtn: {
       marginTop: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 9,
-      borderRadius: PLATFORM_RADIUS.button,
-      backgroundColor: p.primary,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 14,
+      backgroundColor: primary,
     },
     noticeBtnText: {
-      color: C.textLight,
-      fontSize: 13,
-      fontFamily: "Oswald_700Bold",
+      color: onPrimary,
+      fontSize: 13.5,
+      fontFamily: "DMSans_600SemiBold",
     },
   });
 }

@@ -20,11 +20,13 @@ import { triggerHaptic } from "../theme/appleMotion";
 import { useTheme } from "../context/ThemeContext";
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
+import DistrictAmbientAura from "../components/DistrictAmbientAura";
 import Reanimated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
   withTiming,
+  runOnJS,
   Easing as ReanimatedEasing,
 } from "react-native-reanimated";
 import SpringTouchable from "../components/SpringTouchable";
@@ -45,7 +47,8 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 const COMPACT_HEADER_HEIGHT = 58;
 const TABS_HEIGHT = 46;
-const HERO_HEIGHT = 268;
+const HERO_HEIGHT = 310;
+const HERO_CARD_WIDTH = SCREEN_WIDTH;
 
 const GOLD = C.warning;
 
@@ -164,6 +167,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   const [showAllHours, setShowAllHours] = useState(false);
   const [galleryVisible, setGalleryVisible] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [heroSlideIndex, setHeroSlideIndex] = useState(0);
   const [stickyTabsY, setStickyTabsY] = useState(null);
   const [showCompactHeader, setShowCompactHeader] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -270,7 +274,20 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
   const carouselImages = rawImages.length ? rawImages : [coverImage];
   const galleryImages = carouselImages;
 
+  const displayReviewCount = useMemo(() => {
+    const rawCount =
+      salonData?.totalReviews ??
+      salonData?.reviewsCount ??
+      salonData?.reviewCount ??
+      salonData?.rating?.totalReviews ??
+      salonData?.rating?.reviewsCount;
+    if (typeof rawCount === "number" && rawCount > 0) return rawCount;
+    if (reviewsList.length > 0) return reviewsList.length;
+    return typeof rawCount === "number" ? rawCount : 0;
+  }, [salonData, reviewsList]);
+
   const displayRating = useMemo(() => {
+    if (displayReviewCount <= 0) return null;
     const rawAvg =
       salonData?.rating?.avgScore ||
       salonData?.rating?.score ||
@@ -287,19 +304,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
       }
     }
     return null;
-  }, [salonData, reviewsList]);
-
-  const displayReviewCount = useMemo(() => {
-    const rawCount =
-      salonData?.totalReviews ??
-      salonData?.reviewsCount ??
-      salonData?.reviewCount ??
-      salonData?.rating?.totalReviews ??
-      salonData?.rating?.reviewsCount;
-    if (typeof rawCount === "number" && rawCount > 0) return rawCount;
-    if (reviewsList.length > 0) return reviewsList.length;
-    return typeof rawCount === "number" ? rawCount : 0;
-  }, [salonData, reviewsList]);
+  }, [salonData, reviewsList, displayReviewCount]);
 
   const weeklySchedule = useMemo(() => {
     const workingHours = selectedBranch?.workingHours || salonData?.workingHours;
@@ -661,6 +666,23 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
     ? Math.max(stickyTabsY - insets.top - COMPACT_HEADER_HEIGHT, 0)
     : null;
 
+  const commitTabSwitch = useCallback((tab, direction) => {
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+    setActiveMainTab(tab);
+
+    requestAnimationFrame(() => {
+      tabContentTranslateX.value = direction * 18;
+      tabContentOpacity.value = withTiming(1, {
+        duration: 240,
+        easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
+      });
+      tabContentTranslateX.value = withTiming(0, {
+        duration: 260,
+        easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
+      });
+    });
+  }, [tabContentOpacity, tabContentTranslateX]);
+
   const handleTabChange = useCallback((tab) => {
     if (tab === activeMainTab) return;
     const prevIdx = MAIN_TABS.indexOf(activeMainTab);
@@ -674,25 +696,28 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
     }
 
     tabIndicatorProgress.value = withSpring(nextIdx, {
-      damping: 26,
-      stiffness: 280,
-      mass: 0.65,
+      damping: 24,
+      stiffness: 220,
+      mass: 0.75,
     });
 
-    tabContentOpacity.value = 0.65;
-    tabContentTranslateX.value = direction * 12;
-    tabContentOpacity.value = withTiming(1, {
-      duration: 220,
-      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+    tabContentTranslateX.value = withTiming(-direction * 12, {
+      duration: 100,
+      easing: ReanimatedEasing.out(ReanimatedEasing.quad),
     });
-    tabContentTranslateX.value = withTiming(0, {
-      duration: 220,
-      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-    });
-
-    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-    setActiveMainTab(tab);
-  }, [activeMainTab, MAIN_TABS, showCompactHeader, stickyThreshold]);
+    tabContentOpacity.value = withTiming(
+      0,
+      {
+        duration: 100,
+        easing: ReanimatedEasing.out(ReanimatedEasing.quad),
+      },
+      (finished) => {
+        if (finished) {
+          runOnJS(commitTabSwitch)(tab, direction);
+        }
+      }
+    );
+  }, [activeMainTab, MAIN_TABS, showCompactHeader, stickyThreshold, commitTabSwitch, tabIndicatorProgress, tabContentOpacity, tabContentTranslateX]);
 
   const handleScroll = useCallback((event) => {
     if (onScroll) onScroll(event);
@@ -827,6 +852,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
 
   return (
     <View style={styles.container}>
+      <DistrictAmbientAura isDark={isDark} height={420} variant="detail" />
       <ErrorCardModal
         visible={!!error}
         title="Salon Error"
@@ -851,25 +877,53 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
           },
         ]}
       >
+        {/* Immersive Edge-to-Edge Swipeable Hero Cover */}
         <View style={styles.hero}>
-          <Image
-            source={{ uri: carouselImages[0] }}
-            style={styles.heroImage}
-            contentFit="cover"
-          />
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            bounces={false}
+            onMomentumScrollEnd={(e) => {
+              const x = e.nativeEvent?.contentOffset?.x || 0;
+              const nextIdx = Math.round(x / HERO_CARD_WIDTH);
+              setHeroSlideIndex(Math.max(0, Math.min(nextIdx, carouselImages.length - 1)));
+            }}
+          >
+            {carouselImages.map((imgUri, idx) => (
+              <TouchableOpacity
+                key={`hero-slide-${idx}`}
+                activeOpacity={0.96}
+                onPress={() => {
+                  setGalleryIndex(idx);
+                  setGalleryVisible(true);
+                }}
+                style={{ width: HERO_CARD_WIDTH, height: HERO_HEIGHT }}
+              >
+                <Image
+                  source={{ uri: imgUri }}
+                  style={styles.heroImage}
+                  contentFit="cover"
+                  placeholder={{ blurhash: "LKO2?U%2Tw=w]~RBVZRi};RPxuwH" }}
+                  transition={300}
+                />
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
           <LinearGradient
-            colors={["rgba(20,17,22,0.36)", "rgba(20,17,22,0)"]}
+            colors={["rgba(12,10,22,0.52)", "rgba(12,10,22,0)"]}
             style={styles.heroShadeTop}
             pointerEvents="none"
           />
           <LinearGradient
-            colors={["rgba(20,17,22,0)", "rgba(20,17,22,0.28)"]}
+            colors={["rgba(12,11,19,0)", "rgba(12,11,19,0.58)"]}
             style={styles.heroShadeBottom}
             pointerEvents="none"
           />
 
-          <View style={[styles.heroActions, { top: insets.top + 12 }]}>
+          {/* Floating Glass Header Controls */}
+          <View style={[styles.heroActions, { top: insets.top + 10 }]}>
             <TouchableOpacity
               style={styles.glassBtn}
               onPress={handleBack}
@@ -877,7 +931,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Ionicons name="arrow-back" size={19} color={theme.ink} />
+              <Ionicons name="arrow-back" size={19} color="#FFFFFF" />
             </TouchableOpacity>
 
             <View style={styles.heroActionsRight}>
@@ -891,7 +945,7 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
                 <Ionicons
                   name={favorited ? "heart" : "heart-outline"}
                   size={19}
-                  color={favorited ? theme.primary : theme.ink}
+                  color={favorited ? "#F5C451" : "#FFFFFF"}
                 />
               </TouchableOpacity>
 
@@ -903,24 +957,40 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
                 accessibilityRole="button"
                 accessibilityLabel={isSharing ? "Preparing salon share" : "Share salon"}
               >
-                <Ionicons name={isSharing ? "hourglass-outline" : "share-outline"} size={19} color={theme.ink} />
+                <Ionicons name={isSharing ? "hourglass-outline" : "share-outline"} size={19} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
           </View>
 
+          {carouselImages.length > 1 ? (
+            <View style={styles.heroDots} pointerEvents="none">
+              {carouselImages.map((_, idx) => (
+                <View
+                  key={`dot-${idx}`}
+                  style={[
+                    styles.heroDot,
+                    idx === heroSlideIndex && styles.heroDotActive,
+                  ]}
+                />
+              ))}
+            </View>
+          ) : null}
+
           <TouchableOpacity
             style={styles.photoChip}
             onPress={() => {
-              setGalleryIndex(0);
+              setGalleryIndex(heroSlideIndex);
               setGalleryVisible(true);
             }}
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={`View ${galleryImages.length} photos`}
           >
-            <Ionicons name="camera-outline" size={13} color={theme.ink} />
+            <Ionicons name="images-outline" size={12} color="#FFFFFF" />
             <Text style={styles.photoChipText}>
-              {galleryImages.length} {galleryImages.length === 1 ? "photo" : "photos"}
+              {galleryImages.length > 1
+                ? `${heroSlideIndex + 1} / ${galleryImages.length}`
+                : "1 photo"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -958,13 +1028,18 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
                 </View>
                 <View style={styles.metaDot} />
                 <Text style={styles.metaText}>
-                  {displayReviewCount > 0
-                    ? `${formatReviewCount(displayReviewCount)} ${displayReviewCount === 1 ? "review" : "reviews"}`
-                    : "No reviews yet"}
+                  {`${formatReviewCount(displayReviewCount)} ${displayReviewCount === 1 ? "review" : "reviews"}`}
                 </Text>
               </>
             ) : (
-              <Text style={styles.metaText}>New on HairX</Text>
+              <>
+                <View style={styles.ratingInline}>
+                  <Ionicons name="star" size={13} color={GOLD} />
+                  <Text style={styles.ratingValue}>New</Text>
+                </View>
+                <View style={styles.metaDot} />
+                <Text style={styles.metaText}>No reviews yet</Text>
+              </>
             )}
 
             <View style={styles.metaDot} />
@@ -1533,9 +1608,11 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
 export default memo(SalonDetailScreen);
 
 function getStyles(theme, isDark) {
-  const pinkTint = isDark ? "rgba(255,122,154,0.12)" : C.crimsonTint;
-  const pinkTintStrong = isDark ? "rgba(255,122,154,0.2)" : C.crimsonTint;
-  const pinkLine = isDark ? "rgba(255,122,154,0.28)" : C.crimsonTint;
+  const pinkTint = isDark ? "rgba(124,92,255,0.16)" : "rgba(94,53,177,0.08)";
+  const pinkTintStrong = isDark ? "rgba(124,92,255,0.26)" : "rgba(94,53,177,0.15)";
+  const pinkLine = isDark ? "rgba(167,139,250,0.28)" : "rgba(94,53,177,0.22)";
+  const cardSurface = isDark ? "#161424" : "#FFFFFF";
+  const cardBorder = isDark ? "rgba(167, 139, 250, 0.20)" : "rgba(94, 53, 177, 0.11)";
   const softCard = isDark ? theme.surfaceStrong : C.bg;
 
   return StyleSheet.create({
@@ -1553,8 +1630,6 @@ function getStyles(theme, isDark) {
       width: "100%",
       position: "relative",
       overflow: "hidden",
-      borderBottomLeftRadius: 28,
-      borderBottomRightRadius: 28,
       backgroundColor: theme.surfaceStrong,
     },
     heroImage: {
@@ -1566,14 +1641,14 @@ function getStyles(theme, isDark) {
       left: 0,
       right: 0,
       top: 0,
-      height: 120,
+      height: 110,
     },
     heroShadeBottom: {
       position: "absolute",
       left: 0,
       right: 0,
       bottom: 0,
-      height: 120,
+      height: 110,
     },
     heroActions: {
       position: "absolute",
@@ -1583,6 +1658,25 @@ function getStyles(theme, isDark) {
       alignItems: "center",
       justifyContent: "space-between",
       zIndex: 10,
+    },
+    heroDots: {
+      position: "absolute",
+      left: 18,
+      bottom: 38,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      zIndex: 4,
+    },
+    heroDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+      backgroundColor: "rgba(255, 255, 255, 0.45)",
+    },
+    heroDotActive: {
+      width: 16,
+      backgroundColor: "#F5C451",
     },
     heroActionsRight: {
       flexDirection: "row",
@@ -1595,57 +1689,42 @@ function getStyles(theme, isDark) {
       borderRadius: 19,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: isDark ? "rgba(28,28,38,0.88)" : "rgba(255,255,255,0.94)",
+      backgroundColor: "rgba(12, 10, 24, 0.52)",
       borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.85)",
-      shadowColor: C.bg,
-      shadowOffset: { width: 0, height: 5 },
-      shadowOpacity: 0.16,
-      shadowRadius: 10,
-      elevation: 5,
+      borderColor: "rgba(255, 255, 255, 0.22)",
     },
     photoChip: {
       position: "absolute",
       right: 16,
-      bottom: 38,
+      bottom: 34,
       height: 28,
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      paddingHorizontal: 10,
+      paddingHorizontal: 11,
       borderRadius: 14,
-      backgroundColor: isDark ? "rgba(28,28,38,0.88)" : "rgba(255,255,255,0.94)",
+      backgroundColor: "rgba(12, 10, 24, 0.62)",
       borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.85)",
-      shadowColor: C.bg,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 9,
-      elevation: 4,
+      borderColor: "rgba(255, 255, 255, 0.20)",
     },
     photoChipText: {
-      fontSize: 10.5,
-      fontFamily: FF.bodyMedium,
-      color: theme.ink,
-      letterSpacing: 0.1,
+      fontSize: 11,
+      fontFamily: "DMSans_600SemiBold",
+      color: "#FFFFFF",
+      letterSpacing: 0.2,
     },
 
-    // Identity
+    // Seamless curved info sheet rising over the hero
     identityCard: {
       position: "relative",
       zIndex: 3,
-      marginTop: -26,
-      marginHorizontal: 16,
-      paddingTop: 16,
+      marginTop: -24,
+      paddingTop: 20,
       paddingHorizontal: 18,
-      paddingBottom: 15,
-      borderRadius: 24,
-      backgroundColor: theme.surface,
-      shadowColor: C.ink,
-      shadowOffset: { width: 0, height: 14 },
-      shadowOpacity: isDark ? 0.28 : 0.10,
-      shadowRadius: 22,
-      elevation: 6,
+      paddingBottom: 16,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      backgroundColor: theme.canvas,
     },
     eyebrowRow: {
       flexDirection: "row",
@@ -1675,18 +1754,18 @@ function getStyles(theme, isDark) {
       backgroundColor: theme.primary,
     },
     verifiedText: {
-      fontSize: 22,
-      fontFamily: FF.bodyMedium,
+      fontSize: 11,
+      fontFamily: "DMSans_600SemiBold",
       color: theme.primaryActive,
-      letterSpacing: 0.1,
+      letterSpacing: 0.2,
     },
     salonName: {
-      marginTop: 5,
-      fontSize: 16,
-      lineHeight: 21,
-      fontFamily: FF.display,
+      marginTop: 6,
+      fontSize: 21,
+      lineHeight: 26,
+      fontFamily: "DMSans_700Bold",
       color: theme.ink,
-      letterSpacing: 0.1,
+      letterSpacing: -0.3,
     },
     metaRow: {
       marginTop: 8,
@@ -1756,7 +1835,9 @@ function getStyles(theme, isDark) {
       flex: 1,
       height: 40,
       borderRadius: 999,
-      backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
+      backgroundColor: isDark ? "rgba(124, 92, 255, 0.15)" : "rgba(94, 53, 177, 0.08)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(167, 139, 250, 0.24)" : "rgba(94, 53, 177, 0.14)",
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -1823,7 +1904,7 @@ function getStyles(theme, isDark) {
       height: TABS_HEIGHT,
       flexDirection: "row",
       position: "relative",
-      backgroundColor: theme.canvas,
+      backgroundColor: "transparent",
       borderBottomWidth: 1,
       borderBottomColor: theme.hairlineSoft,
     },
@@ -1874,7 +1955,9 @@ function getStyles(theme, isDark) {
       paddingHorizontal: 16,
       borderRadius: 999,
       marginRight: 7,
-      backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
+      backgroundColor: isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(94, 53, 177, 0.06)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(167, 139, 250, 0.16)" : "rgba(94, 53, 177, 0.10)",
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1919,7 +2002,9 @@ function getStyles(theme, isDark) {
     serviceSkeletonCard: {
       padding: 15,
       borderRadius: 20,
-      backgroundColor: isDark ? "#141416" : "#F6F5F7",
+      backgroundColor: cardSurface,
+      borderWidth: 1,
+      borderColor: cardBorder,
     },
     emptyCard: {
       marginHorizontal: 16,
@@ -1928,7 +2013,9 @@ function getStyles(theme, isDark) {
       paddingHorizontal: 24,
       alignItems: "center",
       borderRadius: 20,
-      backgroundColor: isDark ? "#141416" : "#F6F5F7",
+      backgroundColor: cardSurface,
+      borderWidth: 1,
+      borderColor: cardBorder,
     },
     emptyIcon: {
       width: 48,
@@ -1940,15 +2027,15 @@ function getStyles(theme, isDark) {
       marginBottom: 12,
     },
     emptyTitle: {
-      fontSize: 18,
-      fontFamily: FF.display,
+      fontSize: 17,
+      fontFamily: "DMSans_700Bold",
       color: theme.ink,
       textAlign: "center",
     },
     emptyCopy: {
       marginTop: 6,
-      fontSize: 18,
-      lineHeight: 22,
+      fontSize: 13.5,
+      lineHeight: 20,
       fontFamily: FF.body,
       color: theme.muted,
       textAlign: "center",
@@ -1995,7 +2082,9 @@ function getStyles(theme, isDark) {
       borderRadius: 999,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: isDark ? "#1C1C1E" : "#F3F2F5",
+      backgroundColor: isDark ? "rgba(124, 92, 255, 0.14)" : "rgba(94, 53, 177, 0.07)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(167, 139, 250, 0.20)" : "rgba(94, 53, 177, 0.10)",
     },
     specialityText: {
       fontSize: 12.5,
@@ -2231,21 +2320,21 @@ function getStyles(theme, isDark) {
       minWidth: 0,
     },
     compactTitle: {
-      fontSize: 12.5,
-      lineHeight: 21,
-      fontFamily: FF.display,
+      fontSize: 15,
+      lineHeight: 20,
+      fontFamily: "DMSans_700Bold",
       color: theme.ink,
-      letterSpacing: 0.05,
+      letterSpacing: -0.2,
     },
     compactSubRow: {
-      marginTop: 2,
+      marginTop: 1,
       flexDirection: "row",
       alignItems: "center",
       gap: 3,
     },
     compactSubText: {
       flexShrink: 1,
-      fontSize: 15,
+      fontSize: 12,
       fontFamily: FF.body,
       color: theme.muted,
     },
@@ -2269,8 +2358,8 @@ function getStyles(theme, isDark) {
     },
     floatingBottomBar: {
       borderTopWidth: 1,
-      borderTopColor: theme.hairlineSoft,
-      elevation: 6,
+      borderTopColor: cardBorder,
+      elevation: 8,
     },
     floatingBottomBarTint: {
       ...StyleSheet.absoluteFillObject,
@@ -2320,7 +2409,11 @@ function getStyles(theme, isDark) {
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      elevation: 3,
+      shadowColor: theme.primary,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.35,
+      shadowRadius: 12,
+      elevation: 5,
     },
     bookBtnText: {
       fontSize: 16,

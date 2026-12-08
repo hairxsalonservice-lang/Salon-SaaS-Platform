@@ -15,38 +15,15 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { storage } from "../services/storage";
-import { C, FF } from "../theme";
+import { FF } from "../theme";
 import { useTheme } from "../context/ThemeContext";
+import DistrictAmbientAura from "../components/DistrictAmbientAura";
 
 const { width, height } = Dimensions.get("window");
 
 const ONBOARDING_KEY = "@salon_app_has_onboarded";
 
-// ── Design Tokens (Global Brand Theme #FF6082) ──────────────────
-const COLORS = {
-  canvas: C.bg,
-  canvasSoft: C.lifted,
-  surface: C.surface,
-  ink: C.ink,
-  body: C.textSecondary,
-  muted: C.muted,
-  mutedSoft: C.dustTaupe,
-  primary: C.main || C.main,
-  primaryActive: C.mainDark || C.error,
-  onPrimary: C.textLight,
-  hairline: C.border,
-  hairlineSoft: C.borderLight,
-  hairlineStrong: C.borderDark,
-  surfaceStrong: C.bone,
-  // Brand crimson decorations
-  thinking: C.crimsonTint,
-  grep: C.infoBg,
-  read: C.crimsonTint,
-  edit: C.errorBg,
-  done: C.main || C.main,
-};
-
-const SLIDES = [
+const getSlides = (isDark) => [
   {
     id: "1",
     badge: "EXCLUSIVE SANCTUARY",
@@ -54,9 +31,9 @@ const SLIDES = [
     subtitle:
       "Explore top-rated luxury studios, handpicked beauty specialists & relaxing spa sanctuaries near you.",
     icon: "sparkles",
-    accentPastel: COLORS.thinking,
-    secondaryPastel: COLORS.edit,
-    tertiaryPastel: COLORS.grep,
+    accentHex: isDark ? "#7C5CFF" : "#5E35B1",
+    secondaryHex: isDark ? "#D464B8" : "#C048A0",
+    tertiaryHex: isDark ? "#F5C451" : "#E09F1F",
     decorIcon: "diamond-outline",
   },
   {
@@ -66,9 +43,9 @@ const SLIDES = [
     subtitle:
       "Select your preferred specialist, pick custom time slots, and confirm your appointment in seconds.",
     icon: "calendar",
-    accentPastel: COLORS.grep,
-    secondaryPastel: COLORS.read,
-    tertiaryPastel: COLORS.thinking,
+    accentHex: isDark ? "#957BFF" : "#6E42FF",
+    secondaryHex: isDark ? "#64B5F6" : "#3B82F6",
+    tertiaryHex: isDark ? "#D464B8" : "#C048A0",
     decorIcon: "time-outline",
   },
   {
@@ -78,16 +55,23 @@ const SLIDES = [
     subtitle:
       "Get live appointment tracking, enjoy exclusive member rewards, and rebook your favorites with one tap.",
     icon: "trophy",
-    accentPastel: COLORS.read,
-    secondaryPastel: COLORS.done,
-    tertiaryPastel: COLORS.edit,
+    accentHex: isDark ? "#F5C451" : "#D98E04",
+    secondaryHex: isDark ? "#7C5CFF" : "#5E35B1",
+    tertiaryHex: isDark ? "#D464B8" : "#C048A0",
     decorIcon: "gift-outline",
   },
 ];
 
 export default function OnboardingScreen({ onFinish, navigate }) {
-  const { isDark } = useTheme();
-  const styles = React.useMemo(() => getStyles(isDark), [isDark]);
+  const { theme, isDark } = useTheme();
+  const styles = React.useMemo(() => getStyles(theme, isDark), [theme, isDark]);
+  const slides = React.useMemo(() => getSlides(isDark), [isDark]);
+  const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const mutedColor = theme?.muted || (isDark ? "#9D99AD" : "#6D687A");
+  const mutedSoftColor = theme?.mutedSoft || (isDark ? "#635E75" : "#9B96A8");
+  const hairlineStrongColor = theme?.hairlineStrong || (isDark ? "rgba(255, 255, 255, 0.15)" : "#D8D1E8");
+  const onPrimaryColor = theme?.onPrimary || "#FFFFFF";
   const insets = useSafeAreaInsets();
   const isAndroid = Platform.OS === "android";
   const topInset = Math.max(insets.top, isAndroid ? (StatusBar.currentHeight || 24) : 12) + 8;
@@ -235,7 +219,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
   }, []);
 
   const handleNext = async () => {
-    if (currentIndex < SLIDES.length - 1) {
+    if (currentIndex < slides.length - 1) {
       flatListRef.current?.scrollToIndex({ index: currentIndex + 1, animated: true });
     } else {
       await completeOnboarding();
@@ -401,7 +385,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               styles.decorOrb,
               styles.decorOrbLarge,
               {
-                backgroundColor: item.accentPastel + "28",
+                backgroundColor: item.accentHex + "26",
                 transform: [
                   { translateY: orb1Y },
                   { translateX: orb1X },
@@ -415,7 +399,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               styles.decorOrb,
               styles.decorOrbMed,
               {
-                backgroundColor: item.secondaryPastel + "35",
+                backgroundColor: item.secondaryHex + "26",
                 transform: [
                   { translateY: orb2Y },
                   { translateX: orb2X },
@@ -429,7 +413,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               styles.decorOrb,
               styles.decorOrbTiny,
               {
-                backgroundColor: item.tertiaryPastel + "30",
+                backgroundColor: item.tertiaryHex + "28",
                 transform: [
                   { translateY: orb3Y },
                   { translateX: orb3X },
@@ -443,7 +427,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
             style={[
               styles.iconAccentRing,
               {
-                borderColor: item.accentPastel + "55",
+                borderColor: item.accentHex + "55",
                 transform: [{ scale: ringScale }],
                 opacity: ringOpacity,
               },
@@ -453,12 +437,12 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               style={[
                 styles.iconInnerCircle,
                 {
-                  backgroundColor: item.accentPastel + "15",
+                  backgroundColor: item.accentHex + "1F",
                   transform: [{ scale: iconScale }],
                 },
               ]}
             >
-              <Ionicons name={item.icon} size={48} color={isDark ? "#F5F3F4" : COLORS.ink} />
+              <Ionicons name={item.icon} size={46} color={item.accentHex} />
             </Animated.View>
           </Animated.View>
 
@@ -467,8 +451,8 @@ export default function OnboardingScreen({ onFinish, navigate }) {
             style={[
               styles.floatingDecorBadge,
               {
-                backgroundColor: item.secondaryPastel + "22",
-                borderColor: item.secondaryPastel + "45",
+                backgroundColor: item.secondaryHex + "1F",
+                borderColor: item.secondaryHex + "45",
                 transform: [
                   {
                     translateY: orbFloat2.interpolate({
@@ -486,7 +470,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               },
             ]}
           >
-            <Ionicons name={item.decorIcon} size={15} color={COLORS.muted} />
+            <Ionicons name={item.decorIcon} size={15} color={item.secondaryHex} />
           </Animated.View>
 
           {/* Second floating decor — bottom-left corner */}
@@ -494,8 +478,8 @@ export default function OnboardingScreen({ onFinish, navigate }) {
             style={[
               styles.floatingDecorBadge2,
               {
-                backgroundColor: item.tertiaryPastel + "20",
-                borderColor: item.tertiaryPastel + "40",
+                backgroundColor: item.tertiaryHex + "1F",
+                borderColor: item.tertiaryHex + "45",
                 transform: [
                   {
                     translateY: orbFloat1.interpolate({
@@ -507,7 +491,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               },
             ]}
           >
-            <Ionicons name="star-outline" size={12} color={COLORS.mutedSoft} />
+            <Ionicons name="star-outline" size={12} color={item.tertiaryHex} />
           </Animated.View>
 
           {/* Badge pill with bounce entrance */}
@@ -515,14 +499,14 @@ export default function OnboardingScreen({ onFinish, navigate }) {
             style={[
               styles.badgePill,
               {
-                backgroundColor: item.accentPastel + "18",
-                borderColor: item.accentPastel + "38",
+                backgroundColor: item.accentHex + "1A",
+                borderColor: item.accentHex + "40",
                 transform: [{ translateY: badgeTranslateY }, { scale: badgeScale }],
               },
             ]}
           >
-            <Ionicons name="sparkles" size={10} color={isDark ? "#F5F3F4" : COLORS.ink} style={{ marginRight: 5 }} />
-            <Text style={styles.badgeText}>{item.badge}</Text>
+            <Ionicons name="sparkles" size={10} color={item.accentHex} style={{ marginRight: 5 }} />
+            <Text style={[styles.badgeText, { color: inkColor }]}>{item.badge}</Text>
           </Animated.View>
         </Animated.View>
 
@@ -563,10 +547,11 @@ export default function OnboardingScreen({ onFinish, navigate }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={isDark ? "#0A0A0A" : COLORS.canvas} />
+      <DistrictAmbientAura isDark={isDark} height={460} variant="onboarding" />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
 
-      {/* ── Header (staggered entrance: slide down + fade) ──── */}
-      {/* <Animated.View
+      {/* ── Top Bar ──────────────────────────────────────────── */}
+      <Animated.View
         style={[
           styles.header,
           {
@@ -576,32 +561,29 @@ export default function OnboardingScreen({ onFinish, navigate }) {
               {
                 translateY: headerAnim.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [-30, 0],
+                  outputRange: [-20, 0],
                 }),
               },
             ],
           },
         ]}
       >
-        <View style={styles.logoRow}>
-          <Image
-            source={require("../../assets/logo.png")}
-            style={{ width: 36, height: 36, borderRadius: 8, marginRight: 8 }}
-            contentFit="contain"
-          />
-          <Text style={styles.logoText}>HairX</Text>
+        <View style={styles.brandBadge}>
+          <Ionicons name="sparkles" size={13} color={primary} />
+          <Text style={styles.brandBadgeText}>HAIRX</Text>
         </View>
 
-        {currentIndex < SLIDES.length - 1 && (
+        {currentIndex < slides.length - 1 && (
           <TouchableOpacity
             onPress={completeOnboarding}
             style={styles.skipButton}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
             <Text style={styles.skipText}>Skip</Text>
+            <Ionicons name="chevron-forward" size={14} color={primary} />
           </TouchableOpacity>
         )}
-      </Animated.View> */}
+      </Animated.View>
 
       {/* ── Carousel (staggered entrance: scale up) ──────── */}
       <Animated.View
@@ -622,7 +604,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
       >
         <FlatList
           ref={flatListRef}
-          data={SLIDES}
+          data={slides}
           renderItem={renderSlide}
           horizontal
           pagingEnabled
@@ -660,7 +642,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
       >
         {/* Animated expanding pagination dots */}
         <View style={styles.paginationRow}>
-          {SLIDES.map((slide, i) => {
+          {slides.map((slide, i) => {
             const inputRange = [(i - 1) * width, i * width, (i + 1) * width];
 
             const dotWidth = scrollX.interpolate({
@@ -671,7 +653,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
 
             const dotOpacity = scrollX.interpolate({
               inputRange,
-              outputRange: [0.25, 1, 0.25],
+              outputRange: [0.35, 1, 0.35],
               extrapolate: "clamp",
             });
 
@@ -683,7 +665,7 @@ export default function OnboardingScreen({ onFinish, navigate }) {
 
             const backgroundColor = scrollX.interpolate({
               inputRange,
-              outputRange: [COLORS.hairlineStrong, C.main || C.main, COLORS.hairlineStrong],
+              outputRange: [hairlineStrongColor, primary, hairlineStrongColor],
               extrapolate: "clamp",
             });
 
@@ -724,21 +706,21 @@ export default function OnboardingScreen({ onFinish, navigate }) {
             />
 
             <Text style={styles.ctaButtonText}>
-              {currentIndex === SLIDES.length - 1 ? "Get Started" : "Continue"}
+              {currentIndex === slides.length - 1 ? "Get Started" : "Continue"}
             </Text>
             <View style={styles.ctaArrowCircle}>
               <Ionicons
-                name={currentIndex === SLIDES.length - 1 ? "checkmark" : "arrow-forward"}
+                name={currentIndex === slides.length - 1 ? "checkmark" : "arrow-forward"}
                 size={17}
-                color={COLORS.onPrimary}
+                color={onPrimaryColor}
               />
             </View>
           </TouchableOpacity>
         </Animated.View>
 
         {/* Terms hint on last slide */}
-        {currentIndex === SLIDES.length - 1 && (
-          <Text style={styles.termsHint}>
+        {currentIndex === slides.length - 1 && (
+          <Text style={[styles.termsHint, { color: mutedSoftColor }]}>
             By continuing you agree to our Terms & Privacy Policy
           </Text>
         )}
@@ -747,11 +729,14 @@ export default function OnboardingScreen({ onFinish, navigate }) {
   );
 }
 
-function getStyles(isDark) {
-  const bg = isDark ? "#0A0A0A" : C.bg;
-  const surface = isDark ? "#141414" : C.surface;
-  const ink = isDark ? "#F5F3F4" : C.ink;
-  const border = isDark ? "rgba(255,255,255,0.06)" : C.border;
+function getStyles(theme, isDark) {
+  const bg = theme?.canvas || (isDark ? "#0C0B13" : "#F8F7FB");
+  const surface = theme?.surface || (isDark ? "#151421" : "#FFFFFF");
+  const ink = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const body = theme?.body || (isDark ? "#D8D4E6" : "#3C374B");
+  const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onPrimary = theme?.onPrimary || "#FFFFFF";
+  const border = theme?.hairline || (isDark ? "rgba(255,255,255,0.08)" : "#EAE6F3");
 
   return StyleSheet.create({
     // ── Root ──────────────────────────────────────────────────
@@ -766,42 +751,40 @@ function getStyles(isDark) {
       justifyContent: "space-between",
       alignItems: "center",
       paddingHorizontal: 24,
-      paddingTop: Platform.OS === "android" ? 16 : 8,
-      height: 64,
+      paddingBottom: 8,
     },
-    logoRow: {
+    brandBadge: {
       flexDirection: "row",
       alignItems: "center",
-    },
-    logoCircle: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      backgroundColor: surface,
-      alignItems: "center",
-      justifyContent: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 9999,
+      backgroundColor: isDark ? "rgba(21, 20, 33, 0.72)" : "rgba(255, 255, 255, 0.85)",
       borderWidth: 1,
       borderColor: border,
     },
-    logoText: {
+    brandBadgeText: {
       fontSize: 12,
       fontFamily: "Oswald_600SemiBold",
       color: ink,
-      letterSpacing: 2,
-      marginLeft: 10,
+      letterSpacing: 1.8,
     },
     skipButton: {
-      paddingHorizontal: 16,
-      paddingVertical: 18,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
       borderRadius: 9999,
-      backgroundColor: surface,
+      backgroundColor: isDark ? "rgba(21, 20, 33, 0.72)" : "rgba(255, 255, 255, 0.85)",
       borderWidth: 1,
       borderColor: border,
     },
     skipText: {
       fontSize: 13,
       fontFamily: "DMSans_500Medium",
-      color: C.main || C.main,
+      color: primary,
     },
 
     // ── Carousel Wrapper ──────────────────────────────────────
@@ -820,14 +803,19 @@ function getStyles(isDark) {
     // ── Graphic Card ──────────────────────────────────────────
     graphicCard: {
       width: width - 56,
-      height: height * 0.38,
-      borderRadius: 12,
+      height: height * 0.37,
+      borderRadius: 24,
       backgroundColor: surface,
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1,
       borderColor: border,
       overflow: "hidden",
+      shadowColor: isDark ? "#000000" : primary,
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: isDark ? 0.35 : 0.08,
+      shadowRadius: 24,
+      elevation: isDark ? 6 : 4,
     },
 
     // ── Decorative Floating Orbs ──────────────────────────────
@@ -931,7 +919,7 @@ function getStyles(isDark) {
     subtitleText: {
       fontSize: 15,
       fontFamily: "DMSans_400Regular",
-      color: isDark ? "rgba(245,243,244,0.65)" : COLORS.body,
+      color: body,
       textAlign: "center",
       lineHeight: 23,
       marginTop: 12,
@@ -958,13 +946,18 @@ function getStyles(isDark) {
     // ── CTA Button ────────────────────────────────────────────
     ctaButton: {
       width: "100%",
-      height: 52,
-      borderRadius: 8,
-      backgroundColor: C.main || C.main,
+      height: 54,
+      borderRadius: 16,
+      backgroundColor: primary,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       overflow: "hidden",
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isDark ? 0.35 : 0.25,
+      shadowRadius: 16,
+      elevation: 6,
     },
     shimmerOverlay: {
       position: "absolute",
@@ -972,21 +965,20 @@ function getStyles(isDark) {
       left: 0,
       width: 80,
       height: "100%",
-      backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(6, 6, 6, 0.12)",
-      // Angled via skew not available natively — use a wide band
-      borderRadius: 8,
+      backgroundColor: "rgba(255,255,255,0.16)",
+      borderRadius: 16,
     },
     ctaButtonText: {
       fontSize: 15,
-      fontFamily: "DMSans_500Medium",
-      color: C.textLight,
+      fontFamily: "DMSans_600SemiBold",
+      color: onPrimary,
       letterSpacing: 0.2,
     },
     ctaArrowCircle: {
       width: 28,
       height: 28,
       borderRadius: 14,
-      backgroundColor: COLORS.primaryActive,
+      backgroundColor: "rgba(255, 255, 255, 0.22)",
       alignItems: "center",
       justifyContent: "center",
       marginLeft: 10,
@@ -996,7 +988,6 @@ function getStyles(isDark) {
     termsHint: {
       fontSize: 11,
       fontFamily: "DMSans_400Regular",
-      color: COLORS.mutedSoft,
       textAlign: "center",
       marginTop: 14,
       letterSpacing: 0.1,

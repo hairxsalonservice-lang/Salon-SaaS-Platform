@@ -131,7 +131,7 @@ export default function SlotPicker({
     return found ? found.isOpen !== false : true;
   }, [workingHours]);
 
-  const dates = Array.from({ length: 30 }, (_, i) => {
+  const dates = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() + i);
     const isoStr = toLocalDateStr(d);
@@ -301,12 +301,12 @@ function formatAMPM(timeStr) {
 }
 
 function getStyles(theme, isDark) {
-  const inkColor = theme?.ink || (isDark ? "#F0EDF0" : C.ink);
-  const mutedColor = theme?.muted || (isDark ? "#908C96" : C.muted);
-  const cardBg = theme?.surface || (isDark ? "#1C1C26" : "#FFFFFF");
-  const borderColor = theme?.hairline || (isDark ? "rgba(255,255,255,0.12)" : C.border);
-  const liftedBg = theme?.canvasSoft || (isDark ? "#1C1C26" : C.lifted);
-  const mainColor = theme?.primary || C.main;
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#151226");
+  const mutedColor = theme?.muted || (isDark ? "#9E98B8" : "#6D6782");
+  const cardBg = isDark ? "#161424" : "#FFFFFF";
+  const borderColor = isDark ? "rgba(167, 139, 250, 0.20)" : "rgba(94, 53, 177, 0.11)";
+  const liftedBg = isDark ? "#161424" : "#EFEBF9";
+  const mainColor = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
 
   const screenWidth = Dimensions.get("window").width;
   const gridPadding = 20 * 2;
@@ -325,37 +325,41 @@ function getStyles(theme, isDark) {
       marginBottom: 12,
     },
     sectionHeading: {
-      fontSize: 16,
-      fontFamily: "Oswald_700Bold",
+      fontSize: 15.5,
+      fontFamily: "DMSans_700Bold",
       color: inkColor,
+      letterSpacing: -0.2,
     },
     monthYearText: {
-      fontSize: 14,
-      fontFamily: "DMSans_500Medium",
-      color: mutedColor,
+      fontSize: 13,
+      fontFamily: "DMSans_600SemiBold",
+      color: mainColor,
     },
     dateList: {
       flexDirection: "row",
       flexGrow: 0,
     },
     dateListContent: {
-      gap: 12,
-      paddingVertical: 4,
+      gap: 14,
+      paddingVertical: 6,
     },
     dateCard: {
-      width: 58,
+      width: 48,
       height: 70,
-      borderRadius: 12,
-      backgroundColor: cardBg,
-      borderWidth: 1,
-      borderColor: borderColor,
+      borderRadius: 24,
+      backgroundColor: "transparent",
+      borderWidth: 0,
       alignItems: "center",
       justifyContent: "center",
-      gap: 4,
+      gap: 6,
     },
     dateCardSelected: {
       backgroundColor: mainColor,
-      borderColor: mainColor,
+      shadowColor: mainColor,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: isDark ? 0.38 : 0.24,
+      shadowRadius: 10,
+      elevation: 4,
     },
     dateCardClosed: {
       opacity: 0.45,
@@ -372,48 +376,53 @@ function getStyles(theme, isDark) {
       letterSpacing: 0.3,
     },
     dateWeek: {
-      fontSize: 13,
+      fontSize: 12,
       color: mutedColor,
       fontFamily: "DMSans_500Medium",
     },
     dateWeekSelected: {
-      color: "#FFFFFF",
-      fontFamily: "Oswald_600SemiBold",
+      color: "rgba(255,255,255,0.88)",
+      fontFamily: "DMSans_600SemiBold",
     },
     dateNum: {
-      fontSize: 16,
-      fontFamily: "Oswald_600SemiBold",
+      fontSize: 17,
+      fontFamily: "DMSans_700Bold",
       color: inkColor,
     },
     dateNumSelected: {
       color: "#FFFFFF",
-      fontFamily: "Oswald_700Bold",
+      fontFamily: "DMSans_700Bold",
     },
     timeTabs: {
       flexDirection: "row",
-      backgroundColor: liftedBg,
-      borderRadius: 12,
-      padding: 4,
-      marginBottom: 16,
-      marginTop: 12,
+      backgroundColor: "transparent",
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: borderColor,
+      padding: 0,
+      marginBottom: 18,
+      marginTop: 18,
+      gap: 8,
     },
     timeTabBtn: {
       flex: 1,
       paddingVertical: 10,
       alignItems: "center",
-      borderRadius: 8,
+      borderRadius: 0,
+      borderBottomWidth: 2,
+      borderBottomColor: "transparent",
     },
     timeTabBtnActive: {
-      backgroundColor: mainColor,
+      backgroundColor: "transparent",
+      borderBottomColor: mainColor,
     },
     timeTabTxt: {
-      fontSize: 14,
+      fontSize: 13.5,
       fontFamily: "DMSans_500Medium",
       color: mutedColor,
     },
     timeTabTxtActive: {
-      color: "#FFFFFF",
-      fontFamily: "Oswald_600SemiBold",
+      color: isDark ? "#FFFFFF" : mainColor,
+      fontFamily: "DMSans_700Bold",
     },
     slotGrid: {
       flexDirection: "row",
@@ -422,33 +431,35 @@ function getStyles(theme, isDark) {
     },
     slotChip: {
       width: chipWidth,
-      height: 46,
-      borderRadius: 10,
-      backgroundColor: cardBg,
-      borderWidth: 1,
-      borderColor: borderColor,
+      height: 42,
+      borderRadius: 999,
+      backgroundColor: isDark ? "rgba(124, 92, 255, 0.08)" : "rgba(94, 53, 177, 0.06)",
+      borderWidth: 0,
       alignItems: "center",
       justifyContent: "center",
-      paddingHorizontal: 4,
+      paddingHorizontal: 6,
     },
     slotChipSelected: {
-      backgroundColor: isDark ? "rgba(255, 96, 130, 0.16)" : (C.lifted || "#F7F3F4"),
-      borderColor: mainColor,
-      borderWidth: 1.5,
+      backgroundColor: mainColor,
+      shadowColor: mainColor,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: isDark ? 0.35 : 0.22,
+      shadowRadius: 8,
+      elevation: 3,
     },
     slotChipBooked: {
-      backgroundColor: isDark ? "#161620" : cardBg,
-      borderColor: borderColor,
-      opacity: 0.4,
+      backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)",
+      opacity: 0.35,
     },
     slotStart: {
       fontSize: 13,
-      fontFamily: "Oswald_600SemiBold",
+      fontFamily: "DMSans_600SemiBold",
       color: inkColor,
       textAlign: "center",
     },
     slotStartSelected: {
-      color: mainColor,
+      color: "#FFFFFF",
+      fontFamily: "DMSans_700Bold",
     },
     slotStartBooked: {
       color: mutedColor,

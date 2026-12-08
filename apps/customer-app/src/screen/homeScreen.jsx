@@ -15,6 +15,9 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Path as SvgPath } from "react-native-svg";
+import DistrictAmbientAura from "../components/DistrictAmbientAura";
+import DistrictCategoryIcon from "../components/DistrictCategoryIcon";
 import { C, S, FS, FW, FF, R, TYPO, PLATFORM_RADIUS, PLATFORM_SPACING, getPlatformCardStyle } from "../theme";
 import { useTheme } from "../context/ThemeContext";
 import { triggerHaptic } from "../theme/appleMotion";
@@ -565,6 +568,8 @@ function HomeScreen({ navigate, onScroll }) {
 
   return (
     <View style={styles.screen}>
+      {/* Soft multi-layered District ambient radial lighting */}
+      <DistrictAmbientAura isDark={isDark} height={460} variant="home" />
       <ScrollView
         style={styles.scroller}
         contentContainerStyle={styles.content}
@@ -606,7 +611,7 @@ function HomeScreen({ navigate, onScroll }) {
           <>
             {/* HERO BANNER - AUTOMATIC SLIDE (Only shown if banners exist) */}
             {displayBanners.length > 0 ? (
-              <View style={{ marginBottom: 24 }}>
+              <View style={{ marginBottom: 18 }}>
                 <ScrollView
                   ref={bannerScrollRef}
                   horizontal
@@ -641,6 +646,13 @@ function HomeScreen({ navigate, onScroll }) {
                         ? sanitizedImg
                         : FALLBACK_BANNER_IMAGE;
 
+                    const baseGrad = isDark
+                      ? ["#201442", "#150F2B", "#0F0C1D"]
+                      : ["#392174", "#271654", "#1B0F3C"];
+                    const fadeSolid = isDark ? "#150F2B" : "#271654";
+                    const fadeMid = isDark ? "rgba(21, 15, 43, 0.84)" : "rgba(39, 22, 84, 0.84)";
+                    const fadeClear = isDark ? "rgba(21, 15, 43, 0)" : "rgba(39, 22, 84, 0)";
+
                     return (
                       <View key={`banner-${idx}`} style={{ width: screenWidth, alignItems: "center" }}>
                         <TouchableOpacity
@@ -650,117 +662,286 @@ function HomeScreen({ navigate, onScroll }) {
                             styles.heroBannerContainer,
                             {
                               width: cardWidth,
-                              height: 200,
+                              height: 204,
                               marginBottom: 0,
                               marginHorizontal: 0,
                               position: "relative",
+                              borderRadius: 24,
                               borderWidth: 1,
-                              borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.06)",
+                              borderColor: isDark ? "rgba(186, 164, 255, 0.34)" : "rgba(138, 108, 255, 0.36)",
+                              shadowColor: isDark ? "#7C5CFF" : "#4A2796",
+                              shadowOffset: { width: 0, height: 12 },
+                              shadowOpacity: isDark ? 0.34 : 0.22,
+                              shadowRadius: 20,
+                              elevation: 10,
                             },
                           ]}
                         >
-                          <Image
-                            source={{ uri: bannerImgUri }}
-                            style={{ position: "absolute", top: 0, left: 0, width: cardWidth, height: 200 }}
-                            contentFit="cover"
-                            cachePolicy="memory-disk"
-                            priority="high"
-                            onError={(e) => {
-                              if (sanitizedImg && !failedBannerImgs[bannerKey]) {
-                                console.warn("Banner image failed to load:", sanitizedImg, e?.error);
-                                setFailedBannerImgs((prev) => ({ ...prev, [bannerKey]: true }));
-                              }
-                            }}
-                          />
-                          {/* Subtle bottom-only gradient scrim matching SalonCard */}
+                          {/* Deep District Velvet-Violet gradient canvas */}
                           <LinearGradient
-                            colors={["transparent", "rgba(0, 0, 0, 0.18)", "rgba(0, 0, 0, 0.72)"]}
-                            locations={[0, 0.45, 1]}
+                            colors={baseGrad}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={StyleSheet.absoluteFill}
+                          />
+
+                          {/* Right-side salon photo with soft horizontal melt into card surface */}
+                          <View
                             style={{
                               position: "absolute",
                               top: 0,
-                              left: 0,
                               right: 0,
                               bottom: 0,
-                              zIndex: 2,
-                              padding: 16,
+                              width: Math.round(cardWidth * 0.56),
+                              overflow: "hidden",
+                            }}
+                          >
+                            <Image
+                              source={{ uri: bannerImgUri }}
+                              style={{ width: "100%", height: "100%" }}
+                              contentFit="cover"
+                              cachePolicy="memory-disk"
+                              priority="high"
+                              onError={(e) => {
+                                if (sanitizedImg && !failedBannerImgs[bannerKey]) {
+                                  console.warn("Banner image failed to load:", sanitizedImg, e?.error);
+                                  setFailedBannerImgs((prev) => ({ ...prev, [bannerKey]: true }));
+                                }
+                              }}
+                            />
+                            <LinearGradient
+                              colors={[fadeSolid, fadeMid, fadeClear]}
+                              locations={[0, 0.36, 1]}
+                              start={{ x: 0, y: 0.5 }}
+                              end={{ x: 1, y: 0.5 }}
+                              style={StyleSheet.absoluteFill}
+                            />
+                            <LinearGradient
+                              colors={["rgba(16, 12, 32, 0.08)", "rgba(14, 10, 28, 0.42)"]}
+                              style={StyleSheet.absoluteFill}
+                            />
+                          </View>
+
+                          {/* Subtle top-left violet corner glow + delicate SVG silk arc */}
+                          <LinearGradient
+                            colors={["rgba(158, 124, 255, 0.26)", "rgba(158, 124, 255, 0)"]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 0.72, y: 0.72 }}
+                            style={StyleSheet.absoluteFill}
+                          />
+                          <Svg
+                            width="100%"
+                            height="100%"
+                            viewBox="0 0 360 204"
+                            preserveAspectRatio="none"
+                            style={StyleSheet.absoluteFill}
+                            pointerEvents="none"
+                          >
+                            <SvgPath
+                              d="M -20 155 Q 110 85 250 185"
+                              stroke="rgba(216, 200, 255, 0.10)"
+                              strokeWidth="1.2"
+                              fill="none"
+                            />
+                            <SvgPath
+                              d="M -10 175 Q 125 110 270 205"
+                              stroke="rgba(245, 196, 81, 0.09)"
+                              strokeWidth="1"
+                              fill="none"
+                            />
+                          </Svg>
+
+                          {/* Top specular glass highlight */}
+                          <LinearGradient
+                            colors={["rgba(255, 255, 255, 0.24)", "rgba(255, 255, 255, 0.04)", "transparent"]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={{ position: "absolute", top: 0, left: 16, right: 16, height: 1, zIndex: 5 }}
+                          />
+
+                          {/* Top-right Metallic Gold Discount Badge */}
+                          {banner.discountPercentage ? (
+                            <LinearGradient
+                              colors={["#FFE28A", "#F5C451", "#DDA120"]}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={{
+                                position: "absolute",
+                                top: 14,
+                                right: 14,
+                                zIndex: 4,
+                                paddingHorizontal: 10,
+                                paddingVertical: 4,
+                                borderRadius: 999,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                shadowColor: "#F5C451",
+                                shadowOffset: { width: 0, height: 3 },
+                                shadowOpacity: 0.4,
+                                shadowRadius: 8,
+                              }}
+                            >
+                              <Ionicons name="flash" size={10} color="#120E1E" style={{ marginRight: 3 }} />
+                              <Text style={[styles.promoCodeBadgeText, { color: "#120E1E", letterSpacing: 0.6 }]}>
+                                {banner.discountPercentage}% OFF
+                              </Text>
+                            </LinearGradient>
+                          ) : null}
+
+                          {/* Left Editorial Content Column */}
+                          <View
+                            style={{
+                              flex: 1,
+                              width: "65%",
+                              zIndex: 3,
+                              paddingVertical: 16,
+                              paddingLeft: 18,
+                              paddingRight: 8,
                               justifyContent: "space-between",
                             }}
                           >
-                            {/* Top Eyebrow: Salon name + Discount badge */}
-                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                              <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-                                {banner.salonName ? (
-                                  <>
-                                    <Ionicons name="storefront-outline" size={12} color="rgba(255,255,255,0.9)" style={{ marginRight: 5 }} />
-                                    <Text
-                                      style={[styles.heroEyebrow, { fontSize: 11, letterSpacing: 1 }]}
-                                      numberOfLines={1}
-                                    >
-                                      {banner.salonName.toUpperCase()}
-                                    </Text>
-                                  </>
-                                ) : tagText ? (
-                                  <Text style={styles.heroEyebrow} numberOfLines={1}>{tagText}</Text>
-                                ) : null}
-                              </View>
-
-                              {banner.discountPercentage ? (
+                            {/* Eyebrow */}
+                            <View style={{ flexDirection: "row", alignItems: "center" }}>
+                              {banner.salonName || tagText ? (
                                 <View
                                   style={{
-                                    backgroundColor: "rgba(255, 255, 255, 0.18)",
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    backgroundColor: "rgba(124, 92, 255, 0.24)",
                                     borderWidth: 1,
-                                    borderColor: "rgba(255, 255, 255, 0.28)",
+                                    borderColor: "rgba(206, 190, 255, 0.30)",
                                     paddingHorizontal: 9,
-                                    paddingVertical: 3,
+                                    paddingVertical: 4,
                                     borderRadius: 999,
+                                    maxWidth: "100%",
                                   }}
                                 >
-                                  <Text style={styles.promoCodeBadgeText}>{banner.discountPercentage}% OFF</Text>
+                                  <View
+                                    style={{
+                                      width: 5,
+                                      height: 5,
+                                      borderRadius: 2.5,
+                                      backgroundColor: "#F5C451",
+                                      marginRight: 6,
+                                    }}
+                                  />
+                                  <Text
+                                    style={{
+                                      fontFamily: "DMSans_700Bold",
+                                      fontSize: 10,
+                                      letterSpacing: 0.9,
+                                      color: "#EFE9FF",
+                                    }}
+                                    numberOfLines={1}
+                                  >
+                                    {(banner.salonName || tagText).toUpperCase()}
+                                  </Text>
                                 </View>
                               ) : null}
                             </View>
 
-                            {/* Main Content: Full-width Title, Subtitle & CTA Row */}
-                            <View>
+                            {/* Headline & Subtitle */}
+                            <View style={{ marginVertical: 4 }}>
                               {titleText ? (
-                                <Text style={[styles.heroTitle, { fontSize: 21, lineHeight: 25, marginBottom: 4 }]} numberOfLines={1}>
+                                <Text
+                                  style={{
+                                    fontFamily: "DMSans_700Bold",
+                                    fontSize: 19.5,
+                                    lineHeight: 23.5,
+                                    letterSpacing: -0.35,
+                                    color: "#FFFFFF",
+                                    marginBottom: 4,
+                                  }}
+                                  numberOfLines={2}
+                                >
                                   {titleText}
                                 </Text>
                               ) : null}
                               {subText ? (
-                                <Text style={[styles.heroSubtitle, { fontSize: 12.5, lineHeight: 17, marginBottom: 12, maxWidth: "88%" }]} numberOfLines={2}>
+                                <Text
+                                  style={{
+                                    fontFamily: "DMSans_400Regular",
+                                    fontSize: 12,
+                                    lineHeight: 16.5,
+                                    color: "rgba(228, 220, 255, 0.84)",
+                                  }}
+                                  numberOfLines={2}
+                                >
                                   {subText}
                                 </Text>
                               ) : null}
+                            </View>
 
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                                <View style={[styles.heroBookBtn, { paddingHorizontal: 16, paddingVertical: 8 }]}>
-                                  <Text style={[styles.heroBookBtnText, { fontSize: 13 }]}>{ctaText}</Text>
-                                  <Ionicons name="arrow-forward" size={14} color={C.textLight} style={{ marginLeft: 6 }} />
+                            {/* Tactile Pearl Pill CTA with Violet Arrow Disc + Gold Promo Chip */}
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "nowrap" }}>
+                              <View
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  backgroundColor: "#FFFFFF",
+                                  paddingLeft: 13,
+                                  paddingRight: 5,
+                                  paddingVertical: 5,
+                                  borderRadius: 999,
+                                  shadowColor: "#B794FF",
+                                  shadowOffset: { width: 0, height: 4 },
+                                  shadowOpacity: 0.32,
+                                  shadowRadius: 8,
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontFamily: "DMSans_700Bold",
+                                    fontSize: 12,
+                                    color: "#140F28",
+                                    marginRight: 7,
+                                  }}
+                                >
+                                  {ctaText}
+                                </Text>
+                                <View
+                                  style={{
+                                    width: 22,
+                                    height: 22,
+                                    borderRadius: 11,
+                                    backgroundColor: "#7C5CFF",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                  }}
+                                >
+                                  <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />
                                 </View>
+                              </View>
 
-                                {banner.promoCode ? (
-                                  <View
+                              {banner.promoCode ? (
+                                <View
+                                  style={{
+                                    borderWidth: 1,
+                                    borderStyle: "dashed",
+                                    borderColor: "rgba(245, 196, 81, 0.58)",
+                                    backgroundColor: "rgba(245, 196, 81, 0.15)",
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 6.5,
+                                    borderRadius: 999,
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                  }}
+                                >
+                                  <Ionicons name="pricetag-outline" size={11} color="#F5C451" style={{ marginRight: 4 }} />
+                                  <Text
                                     style={{
-                                      borderWidth: 1,
-                                      borderStyle: "dashed",
-                                      borderColor: "rgba(255, 255, 255, 0.45)",
-                                      backgroundColor: "rgba(0, 0, 0, 0.35)",
-                                      paddingHorizontal: 10,
-                                      paddingVertical: 6,
-                                      borderRadius: 16,
-                                      flexDirection: "row",
-                                      alignItems: "center",
+                                      fontFamily: "DMSans_700Bold",
+                                      fontSize: 10.5,
+                                      letterSpacing: 0.6,
+                                      color: "#F5C451",
                                     }}
                                   >
-                                    <Ionicons name="pricetag-outline" size={11} color={palette.primary} style={{ marginRight: 4 }} />
-                                    <Text style={styles.promoCodeBadgeText}>{banner.promoCode}</Text>
-                                  </View>
-                                ) : null}
-                              </View>
+                                    {banner.promoCode}
+                                  </Text>
+                                </View>
+                              ) : null}
                             </View>
-                          </LinearGradient>
+                          </View>
                         </TouchableOpacity>
                       </View>
                     );
@@ -772,8 +953,8 @@ function HomeScreen({ navigate, onScroll }) {
                       <BannerDot
                         key={i}
                         active={i === activeBannerIndex}
-                        activeColor={palette.primary}
-                        inactiveColor={isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.12)"}
+                        activeColor={isDark ? "#F5C451" : palette.primary}
+                        inactiveColor={isDark ? "rgba(198, 182, 255, 0.24)" : "rgba(94, 53, 177, 0.18)"}
                       />
                     ))}
                   </View>
@@ -798,8 +979,13 @@ function HomeScreen({ navigate, onScroll }) {
                     navigate && navigate("CategoryDetail", { category: cat.label });
                   }}
                 >
-                  <View style={[styles.categoryIconCircle, { backgroundColor: CATEGORY_TINTS[cat.id][isDark ? 1 : 0] }]}>
-                    <Ionicons name={cat.icon} size={24} color={palette.ink} />
+                  <View style={styles.categoryIconCircle}>
+                    <DistrictCategoryIcon
+                      id={cat.id}
+                      primary={isDark ? "#E6E0FF" : palette.primary}
+                      accent={theme.gold || (isDark ? "#F5C451" : "#E09F1F")}
+                      size={28}
+                    />
                   </View>
                   <Text style={styles.categoryLabel}>{cat.label}</Text>
                 </TouchableOpacity>
@@ -846,9 +1032,9 @@ function HomeScreen({ navigate, onScroll }) {
               <SalonVerticalList salons={topRatedSalons} onSalonPress={handleSalonPress} styles={styles} />
             ) : null}
 
-            {/* THANK YOU LETTER */}
+            {/* THANK YOU LETTER — open editorial footer */}
             <View style={styles.noteCard}>
-              <View style={styles.noteAccentLine} />
+              <View style={styles.noteOrnament} />
               <Text style={styles.noteEyebrow}>
                 A NOTE FROM US
               </Text>
@@ -872,8 +1058,7 @@ function HomeScreen({ navigate, onScroll }) {
           </>
         )}
 
-        {/* 80px Section rhythm bottom padding per cursor/DESIGN.md */}
-        <View style={{ height: S.section }} />
+        <View style={{ height: 32 }} />
       </ScrollView>
 
       <PermissionPromptModal
@@ -921,36 +1106,43 @@ function buildStyles(theme, isDark) {
       flex: 1,
       backgroundColor: p.canvas,
     },
+    topAura: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 440,
+    },
     scroller: {
       flex: 1,
     },
     content: {
-      paddingBottom: 56,
+      paddingBottom: 88,
     },
 
     sectionHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      paddingHorizontal: S.md,
-      marginBottom: 14,
+      paddingHorizontal: 16,
+      marginBottom: 12,
     },
     sectionTitleBlock: {
       flex: 1,
     },
     sectionTitle: {
-      fontFamily: "Oswald_600SemiBold",
-      fontSize: 20,
+      fontFamily: "DMSans_700Bold",
+      fontSize: 18,
       color: p.ink,
-      letterSpacing: 0.3,
+      letterSpacing: -0.3,
     },
     seeAllBtn: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 6,
-      paddingHorizontal: 12,
-      borderRadius: 20,
-      backgroundColor: isDark ? "rgba(255,96,130,0.1)" : "rgba(255,96,130,0.06)",
+      paddingVertical: 5,
+      paddingHorizontal: 11,
+      borderRadius: 999,
+      backgroundColor: isDark ? "rgba(124, 92, 255, 0.16)" : "rgba(94, 53, 177, 0.08)",
     },
     seeAllText: {
       fontFamily: "DMSans_600SemiBold",
@@ -964,19 +1156,19 @@ function buildStyles(theme, isDark) {
       justifyContent: "space-between",
       alignItems: "center",
       paddingHorizontal: 16,
-      paddingTop: Platform.OS === "ios" ? 56 : 48,
-      paddingBottom: 8,
-      backgroundColor: p.canvas,
+      paddingTop: Platform.OS === "ios" ? 54 : 44,
+      paddingBottom: 10,
+      backgroundColor: "transparent",
     },
     headerLocation: {
       flexDirection: "row",
       alignItems: "center",
     },
     headerCityText: {
-      fontSize: 18,
-      fontFamily: "Oswald_700Bold",
+      fontSize: 17,
+      fontFamily: "DMSans_700Bold",
       color: p.ink,
-      letterSpacing: 0.5,
+      letterSpacing: -0.2,
     },
     headerSubtitleText: {
       fontSize: 11,
@@ -1011,17 +1203,22 @@ function buildStyles(theme, isDark) {
       flexDirection: "row",
       alignItems: "center",
       marginHorizontal: 16,
-      marginBottom: 20,
+      marginBottom: 16,
       paddingHorizontal: 16,
       height: 46,
-      borderRadius: 14,
-      backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#F5F3F4",
+      borderRadius: 999,
+      backgroundColor: isDark ? "rgba(22, 20, 36, 0.84)" : "rgba(255,255,255,0.92)",
       borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+      borderColor: isDark ? "rgba(167, 139, 250, 0.22)" : "rgba(94, 53, 177, 0.12)",
       gap: 10,
+      shadowColor: isDark ? "#000000" : "#5E35B1",
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isDark ? 0.34 : 0.07,
+      shadowRadius: 16,
+      elevation: 5,
     },
     searchPlaceholder: {
-      fontSize: 14,
+      fontSize: 13.5,
       fontFamily: "DMSans_400Regular",
       color: p.muted,
     },
@@ -1031,7 +1228,7 @@ function buildStyles(theme, isDark) {
       flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
-      marginTop: 12,
+      marginTop: 10,
       gap: 6,
     },
     // Hero banner — ImageBackground handles cross-platform image + content stacking
@@ -1127,7 +1324,7 @@ function buildStyles(theme, isDark) {
       justifyContent: "space-between",
       alignItems: "flex-start",
       paddingHorizontal: 16,
-      marginBottom: 28,
+      marginBottom: 22,
     },
     categoryItem: {
       flex: 1,
@@ -1139,65 +1336,65 @@ function buildStyles(theme, isDark) {
       borderRadius: 18,
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: 8,
+      marginBottom: 7,
+      backgroundColor: isDark ? "rgba(22, 20, 36, 0.88)" : "rgba(255,255,255,0.96)",
       borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+      borderColor: isDark ? "rgba(167, 139, 250, 0.20)" : "rgba(94, 53, 177, 0.10)",
+      shadowColor: isDark ? "#000000" : "#5E35B1",
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isDark ? 0.32 : 0.07,
+      shadowRadius: 14,
+      elevation: 4,
     },
     categoryLabel: {
-      fontSize: 11,
+      fontSize: 11.5,
       color: p.body,
-      fontFamily: "DMSans_500Medium",
+      fontFamily: "DMSans_600SemiBold",
       textAlign: "center",
       letterSpacing: 0.1,
     },
 
-    // "A note from us" card
+    // "A note from us" open editorial footer
     noteCard: {
-      marginHorizontal: 16,
-      marginTop: 24,
-      borderRadius: 20,
-      paddingVertical: 28,
-      paddingHorizontal: 24,
+      marginHorizontal: 20,
+      marginTop: 8,
+      paddingVertical: 20,
+      paddingHorizontal: 16,
+      alignItems: "center",
       justifyContent: "center",
-      backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "#FAFAFA",
-      borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
-      overflow: "hidden",
     },
-    noteAccentLine: {
-      position: "absolute",
-      top: 0,
-      left: 24,
-      right: 24,
+    noteOrnament: {
+      width: 32,
       height: 2,
-      backgroundColor: p.primary,
       borderRadius: 1,
-      opacity: 0.6,
+      backgroundColor: p.primary,
+      opacity: 0.45,
+      marginBottom: 12,
     },
     noteEyebrow: {
-      fontSize: 10,
-      fontFamily: "Oswald_600SemiBold",
+      fontSize: 10.5,
+      fontFamily: "DMSans_700Bold",
       color: p.primary,
-      letterSpacing: 1.5,
-      marginBottom: 14,
+      letterSpacing: 1.6,
+      marginBottom: 10,
       textAlign: "center",
       textTransform: "uppercase",
     },
     noteQuote: {
-      fontSize: 15,
+      fontSize: 14,
       fontFamily: "DMSans_400Regular",
       fontStyle: "italic",
-      color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.6)",
-      lineHeight: 24,
+      color: isDark ? "rgba(255,255,255,0.68)" : "rgba(21,18,38,0.62)",
+      lineHeight: 22,
       textAlign: "center",
-      marginBottom: 14,
+      marginBottom: 10,
     },
     noteSignature: {
       fontSize: 12,
-      fontFamily: "Oswald_600SemiBold",
+      fontFamily: "DMSans_600SemiBold",
       color: p.muted,
       textAlign: "center",
-      letterSpacing: 0.5,
+      letterSpacing: 0.3,
     },
 
     horizontalCarousel: {

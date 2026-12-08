@@ -109,7 +109,7 @@ function getStyles(theme, isDark) {
       borderBottomColor: theme.hairline,
     },
     cardSelected: {
-      backgroundColor: isDark ? "rgba(255,122,154,0.10)" : "rgba(255,96,130,0.06)",
+      backgroundColor: isDark ? "rgba(124,92,255,0.14)" : "rgba(94,53,177,0.06)",
       borderBottomColor: "transparent",
     },
     infoCol: {
@@ -167,10 +167,10 @@ function getStyles(theme, isDark) {
       borderRadius: 999,
     },
     addBtnDefault: {
-      backgroundColor: isDark ? "rgba(255,122,154,0.14)" : "rgba(255,96,130,0.10)",
+      backgroundColor: isDark ? "rgba(124,92,255,0.16)" : "rgba(94,53,177,0.10)",
     },
     addBtnSelected: {
-      backgroundColor: isDark ? "rgba(255,122,154,0.24)" : "rgba(255,96,130,0.18)",
+      backgroundColor: isDark ? "rgba(124,92,255,0.28)" : "rgba(94,53,177,0.18)",
     },
     addBtnText: {
       fontSize: 13,

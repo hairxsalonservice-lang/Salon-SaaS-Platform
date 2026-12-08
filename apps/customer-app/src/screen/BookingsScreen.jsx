@@ -11,6 +11,8 @@ import {
   Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, FF } from "../theme";
 import { triggerHaptic } from "../theme/appleMotion";
 import { appointmentService } from "../services/appointmentService";
@@ -19,12 +21,14 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { socketClient } from "../services/socketClient";
 import { notificationService } from "../services/notificationService";
+import DistrictAmbientAura from "../components/DistrictAmbientAura";
 import ErrorCardModal from "../components/ErrorCardModal";
 import AppointmentDetailModal from "../components/AppointmentDetailModal";
 import RescheduleModal from "../components/RescheduleModal";
 import CancelBookingModal from "../components/CancelBookingModal";
 import AddReviewModal from "../components/AddReviewModal";
 import { storage } from "../services/storage";
+import { Platform, StatusBar } from "react-native";
 
 const TABS = ["Upcoming", "Past"];
 const UPCOMING_STATUSES = ["PENDING", "CONFIRMED", "IN_PROGRESS"];
@@ -153,8 +157,14 @@ function openDirections(a) {
 export default function BookingsScreen({ navigate, onScroll }) {
   const { isAuthenticated, user } = useAuth();
   const { theme, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === "android";
+  const topInset = Math.max(insets.top, isAndroid ? StatusBar.currentHeight || 24 : 12) + 8;
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
-  const brand = C.main;
+  const brand = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onBrand = theme?.onPrimary || "#FFFFFF";
+  const mutedColor = theme?.muted || (isDark ? "#9D99AD" : "#6D687A");
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
 
   const [activeTab, setActiveTab] = useState("Upcoming");
   const [appointments, setAppointments] = useState([]);
@@ -412,7 +422,7 @@ export default function BookingsScreen({ navigate, onScroll }) {
   };
 
   if (!isAuthenticated) {
-    return <GuestView styles={styles} brand={brand} navigate={navigate} />;
+    return <GuestView styles={styles} brand={brand} onBrand={onBrand} isDark={isDark} topInset={topInset} navigate={navigate} />;
   }
 
   // ---------- render pieces ----------
@@ -448,10 +458,16 @@ export default function BookingsScreen({ navigate, onScroll }) {
     const canModify = status === "PENDING" || status === "CONFIRMED";
 
     return (
-      <TouchableOpacity style={styles.heroCard} activeOpacity={0.94} onPress={() => setSelectedAppt(a)}>
+      <TouchableOpacity activeOpacity={0.94} onPress={() => setSelectedAppt(a)}>
+        <LinearGradient
+          colors={isDark ? ["#241A42", "#141024"] : ["#1C1635", "#2B2154"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCard}
+        >
         <View style={styles.heroTopRow}>
           <View style={styles.heroCountdownPill}>
-            <Ionicons name="hourglass-outline" size={12} color={C.textLight} style={{ marginRight: 5 }} />
+            <Ionicons name="hourglass-outline" size={12} color={onBrand} style={{ marginRight: 5 }} />
             <Text style={styles.heroCountdownText}>{getCountdownText(getStartDate(a), status)}</Text>
           </View>
           {renderStatusChip(status, true)}
@@ -463,12 +479,12 @@ export default function BookingsScreen({ navigate, onScroll }) {
             <Text style={styles.heroSalon} numberOfLines={2}>{getSalonName(a)}</Text>
             {area ? (
               <View style={styles.rowCenter}>
-                <Ionicons name="location-outline" size={13} color="rgba(255,255,255,0.7)" />
+                <Ionicons name="location-outline" size={13} color="rgba(255,255,255,0.72)" />
                 <Text style={styles.heroMuted} numberOfLines={1}>{area}</Text>
               </View>
             ) : null}
             <View style={[styles.rowCenter, { marginTop: 6 }]}>
-              <Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.7)" />
+              <Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.72)" />
               <Text style={styles.heroMuted}>{formatTimeRange(a)}</Text>
             </View>
           </View>
@@ -493,22 +509,23 @@ export default function BookingsScreen({ navigate, onScroll }) {
 
         <View style={styles.heroActions}>
           <TouchableOpacity style={styles.heroPrimaryBtn} activeOpacity={0.85} onPress={() => openDirections(a)}>
-            <Ionicons name="navigate" size={15} color={C.ink} style={{ marginRight: 6 }} />
+            <Ionicons name="navigate" size={15} color="#14111D" style={{ marginRight: 6 }} />
             <Text style={styles.heroPrimaryBtnText}>Directions</Text>
           </TouchableOpacity>
           {canModify ? (
             <>
               <TouchableOpacity style={styles.heroIconBtn} activeOpacity={0.8} onPress={() => setRescheduleAppt(a)}>
-                <Ionicons name="calendar-outline" size={17} color={C.textLight} />
+                <Ionicons name="calendar-outline" size={17} color="#FFFFFF" />
                 <Text style={styles.heroIconBtnText}>Reschedule</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.heroIconBtn} activeOpacity={0.8} onPress={() => setCancelApptModal(a)}>
-                <Ionicons name="close" size={17} color={C.textLight} />
+                <Ionicons name="close" size={17} color="#FFFFFF" />
                 <Text style={styles.heroIconBtnText}>Cancel</Text>
               </TouchableOpacity>
             </>
           ) : null}
         </View>
+        </LinearGradient>
       </TouchableOpacity>
     );
   };
@@ -532,7 +549,7 @@ export default function BookingsScreen({ navigate, onScroll }) {
               {typeof a.pricePaid === "number" ? <Text style={styles.cardPrice}>{paiseToINR(a.pricePaid)}</Text> : null}
             </View>
           </View>
-          <Ionicons name="chevron-forward" size={16} color={isDark ? C.muted : C.muted} />
+          <Ionicons name="chevron-forward" size={16} color={mutedColor} />
         </View>
 
       </TouchableOpacity>
@@ -551,8 +568,8 @@ export default function BookingsScreen({ navigate, onScroll }) {
           : "Your completed and cancelled appointments will show up here."}
       </Text>
       <TouchableOpacity style={[styles.emptyCta, { backgroundColor: brand }]} activeOpacity={0.88} onPress={() => navigate && navigate("Home")}>
-        <Ionicons name="search" size={16} color={C.textLight} style={{ marginRight: 6 }} />
-        <Text style={styles.emptyCtaText}>Find a salon</Text>
+        <Ionicons name="search" size={16} color={onBrand} style={{ marginRight: 6 }} />
+        <Text style={[styles.emptyCtaText, { color: onBrand }]}>Find a salon</Text>
       </TouchableOpacity>
     </View>
   );
@@ -566,8 +583,8 @@ export default function BookingsScreen({ navigate, onScroll }) {
       <Text style={styles.emptyTitle}>Couldn't load your bookings</Text>
       <Text style={styles.emptySub}>Check your internet connection and try again.</Text>
       <TouchableOpacity style={[styles.emptyCta, { backgroundColor: brand }]} activeOpacity={0.88} onPress={() => fetchAppointments(false, false)}>
-        <Ionicons name="refresh" size={16} color={C.textLight} style={{ marginRight: 6 }} />
-        <Text style={styles.emptyCtaText}>Try again</Text>
+        <Ionicons name="refresh" size={16} color={onBrand} style={{ marginRight: 6 }} />
+        <Text style={[styles.emptyCtaText, { color: onBrand }]}>Try again</Text>
       </TouchableOpacity>
     </View>
   );
@@ -695,7 +712,7 @@ export default function BookingsScreen({ navigate, onScroll }) {
                 activeOpacity={0.8}
                 onPress={() => setPastFilter(f.key)}
               >
-                <Text style={[styles.filterChipText, isActive && { color: C.textLight }]}>
+                <Text style={[styles.filterChipText, isActive && { color: onBrand }]}>
                   {f.key} · {f.count}
                 </Text>
               </TouchableOpacity>
@@ -730,6 +747,8 @@ export default function BookingsScreen({ navigate, onScroll }) {
 
   return (
     <View style={styles.container}>
+      <DistrictAmbientAura isDark={isDark} height={380} variant="bookings" />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
       <ErrorCardModal visible={!!error} title="Bookings" message={error} onClose={() => setError(null)} />
 
       <AppointmentDetailModal
@@ -789,12 +808,12 @@ export default function BookingsScreen({ navigate, onScroll }) {
             <Text style={styles.toastMessage}>{statusToast.message}</Text>
           </View>
           <TouchableOpacity style={styles.toastCloseBtn} onPress={() => setStatusToast(null)}>
-            <Ionicons name="close" size={16} color={C.textLight} />
+            <Ionicons name="close" size={16} color={inkColor} />
           </TouchableOpacity>
         </View>
       ) : null}
 
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: topInset }]}>
         <Text style={styles.title}>Bookings</Text>
         <Text style={styles.subTitle}>{loading ? " " : subtitle}</Text>
 
@@ -818,7 +837,7 @@ export default function BookingsScreen({ navigate, onScroll }) {
                 <Text style={[styles.segmentText, isSelected && styles.segmentTextActive]}>{tab}</Text>
                 {!loading && count > 0 ? (
                   <View style={[styles.segmentCount, isSelected && { backgroundColor: brand }]}>
-                    <Text style={[styles.segmentCountText, isSelected && { color: C.textLight }]}>{count}</Text>
+                    <Text style={[styles.segmentCountText, isSelected && { color: onBrand }]}>{count}</Text>
                   </View>
                 ) : null}
               </TouchableOpacity>
@@ -846,7 +865,7 @@ export default function BookingsScreen({ navigate, onScroll }) {
   );
 }
 
-function GuestView({ styles, brand, navigate }) {
+function GuestView({ styles, brand, onBrand, isDark, topInset, navigate }) {
   const features = [
     { icon: "notifications-outline", title: "Live status updates", sub: "Know the moment your booking is confirmed" },
     { icon: "calendar-outline", title: "Reschedule in a tap", sub: "Move or cancel visits without calling" },
@@ -854,7 +873,9 @@ function GuestView({ styles, brand, navigate }) {
   ];
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <DistrictAmbientAura isDark={isDark} height={380} variant="bookings_guest" />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
+      <View style={[styles.header, { paddingTop: topInset }]}>
         <Text style={styles.title}>Bookings</Text>
       </View>
       <ScrollView contentContainerStyle={styles.guestContent} showsVerticalScrollIndicator={false}>
@@ -879,7 +900,7 @@ function GuestView({ styles, brand, navigate }) {
         </View>
 
         <TouchableOpacity style={[styles.emptyCta, styles.guestCta, { backgroundColor: brand }]} activeOpacity={0.88} onPress={() => navigate && navigate("Login")}>
-          <Text style={styles.emptyCtaText}>Sign in</Text>
+          <Text style={[styles.emptyCtaText, { color: onBrand }]}>Sign in</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.guestSignUpRow} activeOpacity={0.7} onPress={() => navigate && navigate("Register")}>
           <Text style={styles.guestSignUpMuted}>New to HairX? </Text>
@@ -891,27 +912,33 @@ function GuestView({ styles, brand, navigate }) {
 }
 
 function getStyles(theme = {}, isDark = false) {
-  const bg = theme?.canvas || C.bg;
-  const surface = theme?.surface || C.surface;
-  const border = isDark ? "rgba(255,255,255,0.06)" : C.border;
-  const text = theme?.ink || C.ink;
-  const muted = C.muted;
-  const brand = C.main;
+  const bg = theme?.canvas || (isDark ? "#0C0B13" : "#F8F7FB");
+  const surface = theme?.surface || (isDark ? "#151421" : "#FFFFFF");
+  const surfaceStrong = theme?.surfaceStrong || (isDark ? "#1D1B2B" : "#F1EEF8");
+  const border = theme?.hairline || (isDark ? "rgba(255,255,255,0.08)" : "#EAE6F3");
+  const text = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const body = theme?.body || (isDark ? "#D8D4E6" : "#3C374B");
+  const muted = theme?.muted || (isDark ? "#9D99AD" : "#6D687A");
+  const brand = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onBrand = theme?.onPrimary || "#FFFFFF";
+  const gold = theme?.gold || (isDark ? "#F5C451" : "#E09F1F");
 
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: bg },
     rowCenter: { flexDirection: "row", alignItems: "center" },
 
     /* Header */
-    header: { paddingTop: 56, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: bg },
-    title: { fontFamily: "Oswald_700Bold", fontSize: 28, color: text, letterSpacing: 0.5 },
-    subTitle: { fontSize: 13, fontFamily: "DMSans_400Regular", color: muted, marginTop: 2, marginBottom: 16 },
+    header: { paddingHorizontal: 20, paddingBottom: 12 },
+    title: { fontFamily: FF.display, fontSize: 30, color: text, letterSpacing: 0.2 },
+    subTitle: { fontSize: 13.5, fontFamily: "DMSans_400Regular", color: muted, marginTop: 2, marginBottom: 16 },
 
     /* Segmented control */
     segment: {
       flexDirection: "row",
-      backgroundColor: isDark ? "rgba(255,255,255,0.04)" : C.lifted,
-      borderRadius: 14,
+      backgroundColor: isDark ? "rgba(21, 20, 33, 0.85)" : "rgba(255, 255, 255, 0.88)",
+      borderWidth: 1,
+      borderColor: border,
+      borderRadius: 16,
       padding: 4,
     },
     segmentPill: {
@@ -919,60 +946,54 @@ function getStyles(theme = {}, isDark = false) {
       top: 4,
       bottom: 4,
       left: 4,
-      borderRadius: 10,
-      backgroundColor: C.surface,
-      shadowColor: C.ink,
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0 : 0.08,
-      shadowRadius: 3,
-      elevation: 2,
+      borderRadius: 12,
+      backgroundColor: surfaceStrong,
     },
     segmentBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 10 },
-    segmentText: { fontSize: 14, fontFamily: "Oswald_600SemiBold", color: muted },
-    segmentTextActive: { color: text, fontFamily: "Oswald_700Bold" },
+    segmentText: { fontSize: 13.5, fontFamily: "DMSans_500Medium", color: muted },
+    segmentTextActive: { color: text, fontFamily: "DMSans_600SemiBold" },
     segmentCount: {
       marginLeft: 6,
       minWidth: 20,
       height: 20,
       paddingHorizontal: 6,
       borderRadius: 10,
-      backgroundColor: isDark ? C.border : C.border,
+      backgroundColor: surfaceStrong,
       alignItems: "center",
       justifyContent: "center",
     },
-    segmentCountText: { fontSize: 11, fontFamily: "Oswald_700Bold", color: muted },
+    segmentCountText: { fontSize: 11, fontFamily: "DMSans_600SemiBold", color: muted },
 
     contentContainer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 120 },
-    sectionLabel: { fontSize: 11, fontFamily: "Oswald_700Bold", color: muted, letterSpacing: 1.2, marginBottom: 10 },
+    sectionLabel: { fontSize: 10.5, fontFamily: "Oswald_600SemiBold", color: muted, letterSpacing: 1.4, marginBottom: 10 },
 
     /* Status chip */
     statusChip: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
     statusChipCompact: { paddingHorizontal: 8, paddingVertical: 3 },
-    statusChipText: { fontSize: 12, fontFamily: "Oswald_700Bold" },
+    statusChipText: { fontSize: 11.5, fontFamily: "DMSans_600SemiBold" },
 
     /* Date tile */
     dateTile: {
       width: 56,
       paddingVertical: 8,
       borderRadius: 14,
-      backgroundColor: isDark ? C.border : C.lifted,
+      backgroundColor: surfaceStrong,
       alignItems: "center",
     },
-    dateTileLarge: { width: 72, paddingVertical: 10, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.1)" },
-    dateTileMonth: { fontSize: 10, fontFamily: "Oswald_700Bold", color: brand, letterSpacing: 0.8 },
-    dateTileMonthLarge: { fontSize: 11, color: C.error },
-    dateTileDay: { fontSize: 22, fontFamily: "Oswald_700Bold", color: text, lineHeight: 26},
-    dateTileDayLarge: { fontSize: 30, color: C.textLight, lineHeight: 34},
-    dateTileWeekday: { fontSize: 11, fontFamily: "Oswald_600SemiBold", color: muted },
-    dateTileWeekdayLarge: { fontSize: 12, color: "rgba(255,255,255,0.7)" },
+    dateTileLarge: { width: 70, paddingVertical: 10, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.12)" },
+    dateTileMonth: { fontSize: 10, fontFamily: "Oswald_600SemiBold", color: brand, letterSpacing: 0.8 },
+    dateTileMonthLarge: { fontSize: 10.5, color: gold },
+    dateTileDay: { fontSize: 22, fontFamily: FF.display, color: text, lineHeight: 26 },
+    dateTileDayLarge: { fontSize: 28, color: "#FFFFFF", lineHeight: 32 },
+    dateTileWeekday: { fontSize: 11, fontFamily: "DMSans_500Medium", color: muted },
+    dateTileWeekdayLarge: { fontSize: 11.5, color: "rgba(255,255,255,0.72)" },
 
     /* Next-visit hero */
     heroCard: {
-      backgroundColor: isDark ? "#1A1A1A" : "#111111",
       borderRadius: 24,
       padding: 18,
-      borderWidth: isDark ? 1 : 0,
-      borderColor: "rgba(255,255,255,0.06)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255,255,255,0.10)" : "rgba(94, 53, 177, 0.25)",
       shadowColor: "#000",
       shadowOffset: { width: 0, height: 12 },
       shadowOpacity: 0.25,
@@ -988,10 +1009,10 @@ function getStyles(theme = {}, isDark = false) {
       paddingVertical: 5,
       borderRadius: 999,
     },
-    heroCountdownText: { color: C.textLight, fontSize: 12, fontFamily: "Oswald_700Bold" },
+    heroCountdownText: { color: onBrand, fontSize: 11.5, fontFamily: "DMSans_600SemiBold" },
     heroBody: { flexDirection: "row", alignItems: "center" },
-    heroSalon: { fontSize: 19, fontFamily: "Oswald_700Bold", color: C.textLight, letterSpacing: 0.15, marginBottom: 6 },
-    heroMuted: { fontSize: 13, fontFamily: "DMSans_400Regular", color: "rgba(255,255,255,0.7)", marginLeft: 5, flexShrink: 1 },
+    heroSalon: { fontSize: 19, fontFamily: FF.display, color: "#FFFFFF", letterSpacing: 0.2, marginBottom: 6 },
+    heroMuted: { fontSize: 13, fontFamily: "DMSans_400Regular", color: "rgba(255,255,255,0.72)", marginLeft: 5, flexShrink: 1 },
     heroServices: {
       marginTop: 16,
       paddingTop: 14,
@@ -999,11 +1020,11 @@ function getStyles(theme = {}, isDark = false) {
       borderTopColor: "rgba(255,255,255,0.18)",
     },
     heroServiceRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
-    heroServiceName: { flex: 1, fontSize: 14, fontFamily: "Oswald_600SemiBold", color: C.textLight, marginRight: 12 },
-    heroServiceMeta: { fontSize: 12, color: "rgba(255,255,255,0.6)" },
+    heroServiceName: { flex: 1, fontSize: 14, fontFamily: "DMSans_500Medium", color: "#FFFFFF", marginRight: 12 },
+    heroServiceMeta: { fontSize: 12, color: "rgba(255,255,255,0.65)" },
     heroTotalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
-    heroTotalLabel: { fontSize: 12, color: "rgba(255,255,255,0.6)" },
-    heroTotalValue: { fontSize: 17, fontFamily: "Oswald_700Bold", color: C.textLight },
+    heroTotalLabel: { fontSize: 12, color: "rgba(255,255,255,0.65)" },
+    heroTotalValue: { fontSize: 17, fontFamily: FF.display, color: "#FFFFFF" },
     heroActions: { flexDirection: "row", alignItems: "center", marginTop: 18, gap: 10 },
     heroPrimaryBtn: {
       flex: 1,
@@ -1014,7 +1035,7 @@ function getStyles(theme = {}, isDark = false) {
       borderRadius: 14,
       backgroundColor: "#FFFFFF",
     },
-    heroPrimaryBtnText: { fontSize: 14, fontFamily: "Oswald_700Bold", color: "#1A1A2E" },
+    heroPrimaryBtnText: { fontSize: 14, fontFamily: "DMSans_600SemiBold", color: "#14111D" },
     heroIconBtn: {
       height: 46,
       paddingHorizontal: 12,
@@ -1023,7 +1044,7 @@ function getStyles(theme = {}, isDark = false) {
       alignItems: "center",
       justifyContent: "center",
     },
-    heroIconBtnText: { fontSize: 11, fontFamily: "Oswald_600SemiBold", color: "#FFFFFF", marginTop: 2 },
+    heroIconBtnText: { fontSize: 11, fontFamily: "DMSans_500Medium", color: "#FFFFFF", marginTop: 2 },
 
     /* Compact card */
     card: {
@@ -1036,11 +1057,11 @@ function getStyles(theme = {}, isDark = false) {
     },
     cardRow: { flexDirection: "row", alignItems: "center" },
     cardInfo: { flex: 1, marginLeft: 14, marginRight: 6 },
-    cardSalon: { fontSize: 15, fontFamily: "Oswald_700Bold", color: text },
+    cardSalon: { fontSize: 15, fontFamily: "DMSans_600SemiBold", color: text },
     cardMeta: { fontSize: 12.5, fontFamily: "DMSans_400Regular", color: muted, marginTop: 2 },
-    cardServices: { fontSize: 12.5, fontFamily: "DMSans_400Regular", color: C.textSecondary, marginTop: 4 },
+    cardServices: { fontSize: 12.5, fontFamily: "DMSans_400Regular", color: body, marginTop: 4 },
     cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 },
-    cardPrice: { fontSize: 13, fontFamily: "Oswald_700Bold", color: text },
+    cardPrice: { fontSize: 13.5, fontFamily: "DMSans_600SemiBold", color: text },
 
     /* History (Past tab) */
     statsCard: {
@@ -1055,9 +1076,9 @@ function getStyles(theme = {}, isDark = false) {
     },
     statCell: { flex: 1, alignItems: "center", paddingHorizontal: 8 },
     statDivider: { width: StyleSheet.hairlineWidth, alignSelf: "stretch", backgroundColor: border },
-    statValue: { fontSize: 20, fontFamily: "Oswald_700Bold", color: text, letterSpacing: 0.15, textAlign: "center" },
-    statValueSmall: { fontSize: 14, letterSpacing: 0, lineHeight: 18},
-    statLabel: { fontSize: 11.5, fontFamily: "Oswald_600SemiBold", color: muted, marginTop: 4 },
+    statValue: { fontSize: 20, fontFamily: FF.display, color: text, letterSpacing: 0.15, textAlign: "center" },
+    statValueSmall: { fontSize: 14, letterSpacing: 0, lineHeight: 18 },
+    statLabel: { fontSize: 11.5, fontFamily: "DMSans_500Medium", color: muted, marginTop: 4 },
     filterRow: { flexDirection: "row", gap: 8, marginBottom: 18 },
     filterChip: {
       paddingHorizontal: 14,
@@ -1067,7 +1088,7 @@ function getStyles(theme = {}, isDark = false) {
       borderColor: border,
       backgroundColor: surface,
     },
-    filterChipText: { fontSize: 13, fontFamily: "Oswald_600SemiBold", color: text },
+    filterChipText: { fontSize: 13, fontFamily: "DMSans_600SemiBold", color: text },
     filterEmpty: { fontSize: 14, color: muted, textAlign: "center", paddingVertical: 32 },
     historyGroup: {
       backgroundColor: surface,
@@ -1079,20 +1100,20 @@ function getStyles(theme = {}, isDark = false) {
     historyRow: { flexDirection: "row", paddingVertical: 14 },
     historyRowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border },
     historyDate: { width: 40, alignItems: "center", marginRight: 12, paddingTop: 1 },
-    historyDay: { fontSize: 20, fontFamily: "Oswald_700Bold", color: text, lineHeight: 24},
-    historyMonth: { fontSize: 11, fontFamily: "Oswald_700Bold", color: muted, textTransform: "uppercase" },
+    historyDay: { fontSize: 20, fontFamily: FF.display, color: text, lineHeight: 24 },
+    historyMonth: { fontSize: 10.5, fontFamily: "Oswald_600SemiBold", color: muted, textTransform: "uppercase" },
     historyInfo: { flex: 1 },
     historyTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    historySalon: { flex: 1, fontSize: 15, fontFamily: "Oswald_700Bold", color: text, marginRight: 10 },
-    historyPrice: { fontSize: 14, fontFamily: "Oswald_700Bold", color: text },
+    historySalon: { flex: 1, fontSize: 15, fontFamily: "DMSans_600SemiBold", color: text, marginRight: 10 },
+    historyPrice: { fontSize: 14, fontFamily: "DMSans_600SemiBold", color: text },
     historyPriceVoid: { color: muted, textDecorationLine: "line-through" },
     historyServices: { fontSize: 13, color: muted, marginTop: 2 },
     historyMetaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginTop: 8 },
     statusDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
-    historyStatus: { fontSize: 12, fontFamily: "Oswald_700Bold" },
+    historyStatus: { fontSize: 12, fontFamily: "DMSans_600SemiBold" },
     historyLink: { flexDirection: "row", alignItems: "center", marginLeft: 14 },
-    historyLinkText: { fontSize: 12, fontFamily: "Oswald_700Bold", marginLeft: 3 },
-    historyRated: { fontSize: 12, fontFamily: "Oswald_700Bold", color: muted, marginLeft: 3 },
+    historyLinkText: { fontSize: 12, fontFamily: "DMSans_600SemiBold", marginLeft: 3 },
+    historyRated: { fontSize: 12, fontFamily: "DMSans_600SemiBold", color: muted, marginLeft: 3 },
 
     /* Empty / loading */
     emptyBox: { alignItems: "center", paddingTop: 48, paddingHorizontal: 12 },
@@ -1100,12 +1121,12 @@ function getStyles(theme = {}, isDark = false) {
       width: 72,
       height: 72,
       borderRadius: 36,
-      backgroundColor: isDark ? "rgba(179, 38, 30, 0.18)" : "rgba(179, 38, 30, 0.08)",
+      backgroundColor: brand + "1A",
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 16,
     },
-    emptyTitle: { fontSize: 19, fontFamily: "Oswald_700Bold", color: text, textAlign: "center", letterSpacing: 0.15 },
+    emptyTitle: { fontSize: 20, fontFamily: FF.display, color: text, textAlign: "center", letterSpacing: 0.15 },
     emptySub: { fontSize: 14, fontFamily: "DMSans_400Regular", color: muted, textAlign: "center", lineHeight: 20, marginTop: 6, maxWidth: 300 },
     emptyCta: {
       flexDirection: "row",
@@ -1116,11 +1137,11 @@ function getStyles(theme = {}, isDark = false) {
       borderRadius: 14,
       marginTop: 22,
     },
-    emptyCtaText: { color: C.textLight, fontSize: 15, fontFamily: "Oswald_700Bold" },
-    skeleton: { backgroundColor: C.shimmer },
+    emptyCtaText: { color: onBrand, fontSize: 14.5, fontFamily: "DMSans_600SemiBold" },
+    skeleton: { backgroundColor: surfaceStrong },
 
     /* Guest */
-    guestContent: { alignItems: "center", paddingHorizontal: 20, paddingTop: 32, paddingBottom: 120 },
+    guestContent: { alignItems: "center", paddingHorizontal: 20, paddingTop: 24, paddingBottom: 120 },
     guestFeatures: {
       alignSelf: "stretch",
       backgroundColor: surface,
@@ -1135,17 +1156,17 @@ function getStyles(theme = {}, isDark = false) {
       width: 38,
       height: 38,
       borderRadius: 12,
-      backgroundColor: isDark ? "rgba(179, 38, 30, 0.18)" : "rgba(179, 38, 30, 0.08)",
+      backgroundColor: brand + "1A",
       alignItems: "center",
       justifyContent: "center",
       marginRight: 12,
     },
-    guestFeatureTitle: { fontSize: 14, fontFamily: "Oswald_700Bold", color: text },
+    guestFeatureTitle: { fontSize: 14, fontFamily: "DMSans_600SemiBold", color: text },
     guestFeatureSub: { fontSize: 12.5, color: muted, marginTop: 1 },
     guestCta: { alignSelf: "stretch" },
     guestSignUpRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14 },
     guestSignUpMuted: { fontSize: 13.5, color: muted },
-    guestSignUpLink: { fontSize: 13.5, fontFamily: "Oswald_700Bold" },
+    guestSignUpLink: { fontSize: 13.5, fontFamily: "DMSans_600SemiBold" },
 
     /* Toast */
     toastBanner: {
@@ -1154,21 +1175,23 @@ function getStyles(theme = {}, isDark = false) {
       left: 16,
       right: 16,
       zIndex: 9999,
-      backgroundColor: C.ink,
+      backgroundColor: surface,
+      borderWidth: 1,
+      borderColor: border,
       borderRadius: 14,
       borderLeftWidth: 4,
       paddingHorizontal: 14,
       paddingVertical: 12,
       flexDirection: "row",
       alignItems: "center",
-      shadowColor: C.ink,
+      shadowColor: "#000",
       shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.25,
+      shadowOpacity: 0.2,
       shadowRadius: 12,
       elevation: 8,
     },
-    toastTitle: { fontSize: 13, fontFamily: "Oswald_700Bold" },
-    toastMessage: { color: C.textLight, fontSize: 12.5, marginTop: 2 },
+    toastTitle: { fontSize: 13.5, fontFamily: "DMSans_600SemiBold" },
+    toastMessage: { color: body, fontSize: 12.5, marginTop: 2 },
     toastCloseBtn: { padding: 4, marginLeft: 8 },
   });
 }

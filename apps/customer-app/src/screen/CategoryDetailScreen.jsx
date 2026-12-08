@@ -11,14 +11,16 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
-import { C, FF } from "../theme";
+import { C } from "../theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocationStore } from "../store/useLocationStore";
 import { browseService } from "../services/browseService";
 import { cleanCityName } from "../services/locationService";
-import { useFavorites } from "../context/FavoritesContext";
+import DistrictAmbientAura from "../components/DistrictAmbientAura";
+import SalonCard from "../components/SalonCard";
 import ComingSoonLocation from "../components/ComingSoonLocation";
 import LocationPickerModal from "../components/LocationPickerModal";
 
@@ -116,13 +118,17 @@ function normalizeSalon(s) {
 }
 
 export default function CategoryDetailScreen({ goBack, navigate, routeParams = {} }) {
-  const { isDark } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const selectedCity = useLocationStore((state) => state.selectedCity) || "Brahmapur";
   const locationDetails = useLocationStore((state) => state.locationDetails);
   const setSelectedCity = useLocationStore((state) => state.setSelectedCity);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
-  const { isFavorite, toggleFavorite } = useFavorites();
+
+  const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const gold = theme?.gold || "#F5C451";
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#151226");
+  const mutedColor = theme?.muted || (isDark ? "#9E98B8" : "#6D6782");
 
   const categoryName = routeParams?.category || routeParams?.search || "Haircut";
   const configKey = categoryName.toLowerCase();
@@ -205,21 +211,23 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
     }
   }, [navigate]);
 
-  // Booking needs a branch and chosen services, which are picked on the salon page
-  const handleBookNow = handleSalonPress;
-
   const toggleSort = (sort) => setActiveSort((prev) => (prev === sort ? "Recommended" : sort));
 
-  const styles = React.useMemo(() => buildStyles(isDark), [isDark]);
+  const styles = React.useMemo(() => buildStyles(theme, isDark), [theme, isDark]);
+  const baseGrad = isDark ? ["#201442", "#150F2B", "#0F0C1D"] : ["#392174", "#271654", "#1B0F3C"];
+  const fadeSolid = isDark ? "#150F2B" : "#271654";
+  const fadeMid = isDark ? "rgba(21, 15, 43, 0.84)" : "rgba(39, 22, 84, 0.84)";
+  const fadeClear = isDark ? "rgba(21, 15, 43, 0)" : "rgba(39, 22, 84, 0)";
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? "#0A0A0A" : C.lifted }]}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={isDark ? "#0A0A0A" : C.lifted} />
+    <View style={styles.container}>
+      <DistrictAmbientAura isDark={isDark} height={420} variant="category" />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
 
       {/* Header Bar */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={goBack} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={22} color={isDark ? "#F5F3F4" : C.ink} />
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
+        <TouchableOpacity style={styles.backBtn} onPress={goBack} activeOpacity={0.75}>
+          <Ionicons name="arrow-back" size={20} color={inkColor} />
         </TouchableOpacity>
 
         <View style={styles.headerTextWrap}>
@@ -230,27 +238,27 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
         <TouchableOpacity
           style={styles.searchIconBtn}
           onPress={() => setIsSearching((prev) => !prev)}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
         >
-          <Ionicons name={isSearching ? "close" : "search-outline"} size={20} color={isDark ? "#F5F3F4" : C.ink} />
+          <Ionicons name={isSearching ? "close" : "search-outline"} size={19} color={inkColor} />
         </TouchableOpacity>
       </View>
 
       {/* Search Input Box (Collapsible) */}
       {isSearching && (
         <View style={styles.searchPillWrap}>
-          <Ionicons name="search-outline" size={18} color={C.muted} style={{ marginRight: 8 }} />
+          <Ionicons name="search-outline" size={17} color={mutedColor} style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
             placeholder={`Search ${config.title.toLowerCase()} salons...`}
-            placeholderTextcolor={C.muted}
+            placeholderTextColor={mutedColor}
             value={searchQuery}
             onChangeText={setSearchQuery}
             autoFocus
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery("")}>
-              <Ionicons name="close-circle" size={18} color={C.muted} />
+              <Ionicons name="close-circle" size={18} color={mutedColor} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -261,14 +269,9 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Hero Banner Card */}
+        {/* District Editorial Split-Fade Hero Banner */}
         <View style={styles.heroCard}>
-          <View style={styles.heroLeft}>
-            <Text style={styles.heroEyebrow}>{config.eyebrow}</Text>
-            <Text style={styles.heroTitle}>{config.heroTitle}</Text>
-            <Text style={styles.heroDesc}>{config.heroDesc(selectedCity)}</Text>
-          </View>
-
+          <LinearGradient colors={baseGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
           <View style={styles.heroRight}>
             <Image
               source={config.heroImage}
@@ -278,10 +281,21 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
               transition={300}
               cachePolicy="memory-disk"
             />
-            {/* Stamp Badge */}
-            <View style={styles.badgeStamp}>
-              <Text style={styles.badgeStampText}>{config.badge}</Text>
+            <LinearGradient
+              colors={[fadeSolid, fadeMid, fadeClear]}
+              locations={[0, 0.36, 1]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+          <View style={styles.heroLeft}>
+            <View style={styles.heroEyebrowPill}>
+              <View style={[styles.heroEyebrowDot, { backgroundColor: gold }]} />
+              <Text style={styles.heroEyebrow}>{config.eyebrow}</Text>
             </View>
+            <Text style={styles.heroTitle}>{config.heroTitle}</Text>
+            <Text style={styles.heroDesc}>{config.heroDesc(selectedCity)}</Text>
           </View>
         </View>
 
@@ -306,7 +320,7 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
                 <Ionicons
                   name={pill.icon}
                   size={14}
-                  color={pill.active ? C.main : C.textSecondary}
+                  color={pill.active ? "#FFFFFF" : mutedColor}
                   style={{ marginRight: 5 }}
                 />
                 <Text style={[styles.filterPillText, pill.active && styles.filterPillTextActive]}>{pill.label}</Text>
@@ -327,7 +341,7 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
               onPress={() => navigate && navigate("Map")}
               activeOpacity={0.8}
             >
-              <Ionicons name="map-outline" size={15} color={C.main} style={{ marginRight: 5 }} />
+              <Ionicons name="map-outline" size={14} color={primary} style={{ marginRight: 5 }} />
               <Text style={styles.mapViewBtnText}>Map View</Text>
             </TouchableOpacity>
           </View>
@@ -336,7 +350,7 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
         {/* Salons List */}
         {loading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="small" color={C.main} />
+            <ActivityIndicator size="small" color={primary} />
             <Text style={styles.loadingText}>Loading salons...</Text>
           </View>
         ) : !isCityLive ? (
@@ -347,132 +361,42 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
           />
         ) : loadError ? (
           <View style={styles.emptyBox}>
-            <Ionicons name="cloud-offline-outline" size={40} color={C.muted} />
+            <Ionicons name="cloud-offline-outline" size={40} color={mutedColor} />
             <Text style={styles.emptyTitle}>Couldn't load salons</Text>
             <Text style={styles.emptySub}>Check your internet connection and try again.</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={() => setReloadKey((k) => k + 1)} activeOpacity={0.85}>
-              <Ionicons name="refresh" size={14} color={C.textLight} style={{ marginRight: 5 }} />
+              <Ionicons name="refresh" size={14} color="#FFFFFF" style={{ marginRight: 5 }} />
               <Text style={styles.retryBtnText}>Try again</Text>
             </TouchableOpacity>
           </View>
         ) : salons.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Ionicons name="storefront-outline" size={40} color={C.muted} />
+            <Ionicons name="storefront-outline" size={40} color={mutedColor} />
             <Text style={styles.emptyTitle}>No {config.title.toLowerCase()} salons yet</Text>
             <Text style={styles.emptySub}>No salons in {selectedCity} offer this service right now.</Text>
           </View>
         ) : filteredSalons.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Ionicons name="search-outline" size={40} color={C.muted} />
+            <Ionicons name="search-outline" size={40} color={mutedColor} />
             <Text style={styles.emptyTitle}>No salons found</Text>
             <Text style={styles.emptySub}>Try adjusting your filters or search criteria</Text>
           </View>
         ) : (
-          filteredSalons.map((salon) => {
-            const isNew = salon.reviewCount === 0;
-            const distanceText =
-              salon.distance == null ? null : typeof salon.distance === "number" ? `${salon.distance} km` : salon.distance;
-            const locationLine = [salon.area || selectedCity, distanceText].filter(Boolean).join(" · ");
-
-            return (
-              <TouchableOpacity
-                key={salon._id}
-                style={styles.salonCard}
-                onPress={() => handleSalonPress(salon)}
-                activeOpacity={0.9}
-              >
-                {/* Salon Thumbnail Box */}
-                <View style={styles.salonThumbWrap}>
-                  <Image
-                    source={salon.coverImage}
-                    style={styles.salonThumb}
-                    contentFit="cover"
-                    placeholder={{ blurhash: "LKO2?U%2Tw=w]~RBVZRi};RPxuwH" }}
-                    transition={300}
-                    cachePolicy="memory-disk"
-                    recyclingKey={salon._id}
-                  />
-                </View>
-
-                {/* Center Salon Details */}
-                <View style={styles.salonDetails}>
-                  {/* Name + Verified Circle */}
-                  <View style={styles.salonTitleRow}>
-                    <Text style={styles.salonName} numberOfLines={1}>
-                      {salon.name}
-                    </Text>
-                    {salon.isVerified ? (
-                      <Ionicons name="checkmark-circle" size={16} color={C.info} style={{ marginLeft: 4 }} />
-                    ) : null}
-                  </View>
-
-                  {/* Rating & Reviews */}
-                  <View style={styles.ratingRow}>
-                    <Ionicons name="star" size={13} color={C.warning} />
-                    {isNew ? (
-                      <Text style={styles.ratingScore}>New</Text>
-                    ) : (
-                      <>
-                        <Text style={styles.ratingScore}>{(salon.score || 0).toFixed(1)}</Text>
-                        <Text style={styles.ratingCount}>
-                          ({salon.reviewCount >= 1000 ? `${(salon.reviewCount / 1000).toFixed(1)}k` : salon.reviewCount} {salon.reviewCount === 1 ? "review" : "reviews"})
-                        </Text>
-                      </>
-                    )}
-                  </View>
-
-                  {/* Location & Distance */}
-                  <View style={styles.locationRow}>
-                    <Ionicons name="location-outline" size={13} color={C.muted} />
-                    <Text style={styles.locationText} numberOfLines={1}>{locationLine}</Text>
-                  </View>
-
-                  {/* Starting price & tags */}
-                  <View style={styles.tagsRow}>
-                    {salon.startingPrice != null ? (
-                      <View style={styles.tagPill}>
-                        <Text style={styles.tagText}>From ₹{salon.startingPrice}</Text>
-                      </View>
-                    ) : null}
-                    {salon.tags.slice(0, 2).map((tag) => (
-                      <View key={tag} style={styles.tagPill}>
-                        <Text style={styles.tagText}>{tag}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-
-                {/* Right Side Favorite & Book Action */}
-                <View style={styles.rightActions}>
-                  <TouchableOpacity
-                    style={styles.favBtn}
-                    onPress={() => toggleFavorite(salon.raw)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={isFavorite(salon._id) ? "heart" : "heart-outline"}
-                      size={20}
-                      color={isFavorite(salon._id) ? C.error : C.muted}
-                    />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.bookNowBtn}
-                    onPress={() => handleBookNow(salon)}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.bookNowText}>Book Now</Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            );
-          })
+          filteredSalons.map((salon, idx) => (
+            <SalonCard
+              key={salon._id}
+              salon={salon.raw}
+              index={idx}
+              isHorizontal={false}
+              onPress={() => handleSalonPress(salon)}
+            />
+          ))
         )}
 
         {/* Bottom Consultation CTA Banner */}
         <View style={styles.ctaBanner}>
           <View style={styles.ctaIconCircle}>
-            <Ionicons name="headset-outline" size={22} color={C.main} />
+            <Ionicons name="headset-outline" size={20} color={primary} />
           </View>
 
           <View style={styles.ctaTextWrap}>
@@ -486,7 +410,7 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
             activeOpacity={0.8}
           >
             <Text style={styles.chatNowText}>Chat Now</Text>
-            <Ionicons name="arrow-forward" size={13} color={isDark ? C.crimsonLight : C.main} style={{ marginLeft: 3 }} />
+            <Ionicons name="arrow-forward" size={13} color={primary} style={{ marginLeft: 4 }} />
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -504,51 +428,60 @@ export default function CategoryDetailScreen({ goBack, navigate, routeParams = {
   );
 }
 
-function buildStyles(isDark) {
-  const bg = isDark ? "#0A0A0A" : C.bg;
-  const surface = isDark ? "#141414" : C.surface;
-  const lifted = isDark ? "#1A1A1A" : C.lifted;
-  const border = isDark ? "rgba(255,255,255,0.06)" : C.border;
-  const ink = isDark ? "#F5F3F4" : C.ink;
+function buildStyles(theme = {}, isDark = false) {
+  const bg = theme.canvas || (isDark ? "#0C0B13" : "#F8F7FB");
+  const surface = isDark ? "#161424" : "#FFFFFF";
+  const border = isDark ? "rgba(167, 139, 250, 0.20)" : "rgba(94, 53, 177, 0.11)";
+  const ink = theme.ink || (isDark ? "#FFFFFF" : "#151226");
+  const muted = theme.muted || (isDark ? "#9E98B8" : "#6D6782");
+  const primary = theme.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const pillTint = isDark ? "rgba(124, 92, 255, 0.16)" : "rgba(94, 53, 177, 0.08)";
 
   return StyleSheet.create({
     container: {
       flex: 1,
+      backgroundColor: bg,
     },
     header: {
       flexDirection: "row",
       alignItems: "center",
       paddingHorizontal: 16,
       paddingBottom: 12,
-      backgroundColor: isDark ? bg : C.lifted,
+      backgroundColor: "transparent",
     },
     backBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: isDark ? "rgba(15, 12, 28, 0.68)" : "rgba(255, 255, 255, 0.90)",
+      borderWidth: 1,
+      borderColor: border,
       alignItems: "center",
       justifyContent: "center",
-      marginRight: 8,
+      marginRight: 10,
     },
     headerTextWrap: {
       flex: 1,
     },
     headerTitle: {
-      fontFamily: FF.displayBold,
-      fontSize: 20,
+      fontFamily: "DMSans_700Bold",
+      fontSize: 19,
       color: ink,
-      letterSpacing: 0.2,
+      letterSpacing: -0.3,
     },
     headerSubtitle: {
       fontSize: 12,
-      color: C.muted,
+      fontFamily: "DMSans_400Regular",
+      color: muted,
       marginTop: 1,
     },
     searchIconBtn: {
       width: 38,
       height: 38,
       borderRadius: 19,
-      backgroundColor: isDark ? surface : C.lifted,
+      backgroundColor: isDark ? "rgba(15, 12, 28, 0.68)" : "rgba(255, 255, 255, 0.90)",
+      borderWidth: 1,
+      borderColor: border,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -557,95 +490,99 @@ function buildStyles(isDark) {
       alignItems: "center",
       marginHorizontal: 16,
       marginBottom: 12,
-      backgroundColor: isDark ? surface : C.lifted,
-      borderRadius: 20,
-      paddingHorizontal: 14,
+      backgroundColor: surface,
+      borderWidth: 1,
+      borderColor: border,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       height: 44,
     },
     searchInput: {
       flex: 1,
       fontSize: 14,
+      fontFamily: "DMSans_400Regular",
       color: ink,
       paddingVertical: 0,
     },
     scrollContent: {
       paddingHorizontal: 16,
-      paddingBottom: 36,
+      paddingBottom: 40,
     },
-    /* Hero Card */
+    /* District Editorial Hero Card */
     heroCard: {
-      flexDirection: "row",
-      backgroundColor: isDark ? surface : C.lifted,
-      borderRadius: 20,
-      padding: 16,
-      marginBottom: 16,
+      borderRadius: 24,
       overflow: "hidden",
-      alignItems: "center",
-      minHeight: 160,
+      position: "relative",
+      minHeight: 168,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(176, 150, 255, 0.30)" : "rgba(124, 92, 255, 0.24)",
+      shadowColor: isDark ? "#7C5CFF" : "#4A2796",
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: isDark ? 0.28 : 0.16,
+      shadowRadius: 18,
+      elevation: 8,
     },
     heroLeft: {
-      flex: 1,
-      paddingRight: 10,
+      width: "66%",
+      padding: 18,
+      zIndex: 3,
+      justifyContent: "center",
+    },
+    heroEyebrowPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      backgroundColor: "rgba(124, 92, 255, 0.24)",
+      borderWidth: 1,
+      borderColor: "rgba(206, 190, 255, 0.30)",
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 999,
+      marginBottom: 10,
+    },
+    heroEyebrowDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+      marginRight: 6,
     },
     heroEyebrow: {
       fontSize: 10,
-      fontFamily: "Oswald_700Bold",
-      letterSpacing: 1.2,
-      color: C.muted,
-      marginBottom: 6,
+      fontFamily: "DMSans_700Bold",
+      letterSpacing: 0.9,
+      color: "#EFE9FF",
     },
     heroTitle: {
-      fontSize: 22,
-      fontFamily: "Oswald_700Bold",
-      color: ink,
-      lineHeight: 26,
-      letterSpacing: 0.15,
-      marginBottom: 8,
+      fontSize: 21,
+      fontFamily: "DMSans_700Bold",
+      color: "#FFFFFF",
+      lineHeight: 25,
+      letterSpacing: -0.35,
+      marginBottom: 6,
     },
     heroDesc: {
       fontSize: 12,
-      color: isDark ? C.textSecondary : C.muted,
-      lineHeight: 16,
+      fontFamily: "DMSans_400Regular",
+      color: "rgba(228, 220, 255, 0.84)",
+      lineHeight: 17,
     },
     heroRight: {
-      width: 130,
-      height: 140,
-      borderRadius: 16,
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      width: "54%",
       overflow: "hidden",
-      position: "relative",
     },
     heroImage: {
       width: "100%",
       height: "100%",
-      borderRadius: 16,
-    },
-    badgeStamp: {
-      position: "absolute",
-      bottom: 8,
-      right: 8,
-      backgroundColor: isDark ? "rgba(20,20,20,0.88)" : "rgba(255, 255, 255, 0.92)",
-      borderRadius: 10,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderWidth: 1,
-      borderColor: "rgba(192, 82, 120, 0.3)",
-      shadowColor: isDark ? "#000" : C.ink,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.15,
-      shadowRadius: 4,
-      elevation: 3,
-    },
-    badgeStampText: {
-      fontSize: 9,
-      fontFamily: "Oswald_700Bold",
-      color: C.main,
-      textAlign: "center",
-      fontStyle: "italic",
     },
     /* Filter Row */
     filterRow: {
       flexDirection: "row",
-      marginBottom: 18,
+      marginBottom: 16,
       paddingRight: 10,
     },
     filterPill: {
@@ -656,20 +593,21 @@ function buildStyles(isDark) {
       borderColor: border,
       paddingHorizontal: 14,
       paddingVertical: 8,
-      borderRadius: 20,
+      borderRadius: 999,
       marginRight: 8,
     },
     filterPillActive: {
-      borderColor: C.main,
-      backgroundColor: isDark ? surface : C.infoBg,
+      borderColor: primary,
+      backgroundColor: primary,
     },
     filterPillText: {
-      fontSize: 13,
-      fontFamily: "Oswald_600SemiBold",
-      color: C.textSecondary,
+      fontSize: 12.5,
+      fontFamily: "DMSans_600SemiBold",
+      color: muted,
     },
     filterPillTextActive: {
-      color: C.main,
+      color: "#FFFFFF",
+      fontFamily: "DMSans_700Bold",
     },
     /* List Header */
     listHeaderRow: {
@@ -679,147 +617,42 @@ function buildStyles(isDark) {
       marginBottom: 14,
     },
     salonsCountText: {
-      fontSize: 15,
-      fontFamily: "Oswald_700Bold",
+      fontSize: 16,
+      fontFamily: "DMSans_700Bold",
       color: ink,
+      letterSpacing: -0.2,
     },
     mapViewBtn: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: isDark ? surface : C.infoBg,
+      backgroundColor: pillTint,
       borderWidth: 1,
-      borderColor: "rgba(192, 82, 120, 0.3)",
+      borderColor: border,
       paddingHorizontal: 12,
       paddingVertical: 6,
-      borderRadius: 16,
+      borderRadius: 999,
     },
     mapViewBtnText: {
       fontSize: 12,
-      fontFamily: "Oswald_700Bold",
-      color: C.main,
-    },
-    /* Salon Cards */
-    salonCard: {
-      flexDirection: "row",
-      backgroundColor: surface,
-      borderRadius: 18,
-      padding: 12,
-      marginBottom: 14,
-      borderWidth: 1,
-      borderColor: border,
-      shadowColor: isDark ? "#000" : C.ink,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.04,
-      shadowRadius: 6,
-      elevation: 2,
-    },
-    salonThumbWrap: {
-      width: 90,
-      height: 96,
-      borderRadius: 14,
-      overflow: "hidden",
-      marginRight: 12,
-      position: "relative",
-    },
-    salonThumb: {
-      width: "100%",
-      height: "100%",
-    },
-    salonDetails: {
-      flex: 1,
-      justifyContent: "center",
-    },
-    salonTitleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginBottom: 4,
-    },
-    salonName: {
-      fontSize: 15,
-      fontFamily: "Oswald_700Bold",
-      color: ink,
-      flexShrink: 1,
-    },
-    ratingRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginBottom: 4,
-    },
-    ratingScore: {
-      fontSize: 12,
-      fontFamily: "Oswald_700Bold",
-      color: ink,
-      marginLeft: 4,
-      marginRight: 3,
-    },
-    ratingCount: {
-      fontSize: 12,
-      color: C.muted,
-    },
-    locationRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginBottom: 8,
-    },
-    locationText: {
-      fontSize: 11,
-      color: C.muted,
-      marginLeft: 3,
-      flexShrink: 1,
-    },
-    tagsRow: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-    },
-    tagPill: {
-      backgroundColor: isDark ? "rgba(255,255,255,0.06)" : C.border,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 8,
-      marginRight: 4,
-      marginBottom: 2,
-    },
-    tagText: {
-      fontSize: 10,
-      fontFamily: "DMSans_500Medium",
-      color: isDark ? C.textSecondary : C.muted,
-    },
-    rightActions: {
-      alignItems: "flex-end",
-      justifyContent: "space-between",
-      marginLeft: 6,
-    },
-    favBtn: {
-      padding: 4,
-    },
-    bookNowBtn: {
-      backgroundColor: isDark ? lifted : C.infoBg,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 12,
-      marginTop: 10,
-    },
-    bookNowText: {
-      fontSize: 12,
-      fontFamily: "Oswald_700Bold",
-      color: isDark ? C.crimsonLight : C.main,
+      fontFamily: "DMSans_600SemiBold",
+      color: primary,
     },
     /* Consultation Banner */
     ctaBanner: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: isDark ? surface : C.infoBg,
-      borderRadius: 18,
+      backgroundColor: surface,
+      borderRadius: 20,
       padding: 14,
-      marginTop: 10,
+      marginTop: 8,
       borderWidth: 1,
-      borderColor: "rgba(192, 82, 120, 0.2)",
+      borderColor: border,
     },
     ctaIconCircle: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: "rgba(192, 82, 120, 0.12)",
+      backgroundColor: pillTint,
       alignItems: "center",
       justifyContent: "center",
       marginRight: 12,
@@ -828,27 +661,28 @@ function buildStyles(isDark) {
       flex: 1,
     },
     ctaTitle: {
-      fontSize: 13,
-      fontFamily: "Oswald_700Bold",
+      fontSize: 13.5,
+      fontFamily: "DMSans_700Bold",
       color: ink,
     },
     ctaSub: {
-      fontSize: 11,
-      color: C.muted,
+      fontSize: 11.5,
+      fontFamily: "DMSans_400Regular",
+      color: muted,
       marginTop: 2,
     },
     chatNowBtn: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: isDark ? lifted : C.crimsonTint,
+      backgroundColor: pillTint,
       paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
     },
     chatNowText: {
       fontSize: 12,
-      fontFamily: "Oswald_700Bold",
-      color: isDark ? C.crimsonLight : C.main,
+      fontFamily: "DMSans_700Bold",
+      color: primary,
     },
     loadingBox: {
       alignItems: "center",
@@ -856,7 +690,8 @@ function buildStyles(isDark) {
     },
     loadingText: {
       fontSize: 13,
-      color: C.muted,
+      fontFamily: "DMSans_500Medium",
+      color: muted,
       marginTop: 8,
     },
     emptyBox: {
@@ -865,13 +700,14 @@ function buildStyles(isDark) {
     },
     emptyTitle: {
       fontSize: 16,
-      fontFamily: "Oswald_700Bold",
+      fontFamily: "DMSans_700Bold",
       color: ink,
       marginTop: 10,
     },
     emptySub: {
-      fontSize: 12,
-      color: C.muted,
+      fontSize: 12.5,
+      fontFamily: "DMSans_400Regular",
+      color: muted,
       marginTop: 4,
       textAlign: "center",
     },
@@ -879,15 +715,15 @@ function buildStyles(isDark) {
       flexDirection: "row",
       alignItems: "center",
       marginTop: 14,
-      paddingHorizontal: 18,
-      height: 40,
-      borderRadius: 12,
-      backgroundColor: C.main,
+      paddingHorizontal: 20,
+      height: 42,
+      borderRadius: 999,
+      backgroundColor: primary,
     },
     retryBtnText: {
-      color: C.textLight,
-      fontSize: 13,
-      fontFamily: "Oswald_700Bold",
+      color: "#FFFFFF",
+      fontSize: 13.5,
+      fontFamily: "DMSans_700Bold",
     },
   });
 }

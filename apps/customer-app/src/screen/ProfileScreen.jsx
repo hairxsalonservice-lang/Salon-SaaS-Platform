@@ -14,22 +14,36 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import { C, FONT_FAMILY, PLATFORM_RADIUS, PLATFORM_SPACING, getPlatformCardStyle, getPlatformButtonStyle } from "../theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FF } from "../theme";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { triggerHaptic } from "../theme/appleMotion";
 import { useFavorites } from "../context/FavoritesContext";
+import DistrictAmbientAura from "../components/DistrictAmbientAura";
 import VerifyEmailModal from "../components/VerifyEmailModal";
 
-const TOP_INSET =
-  Platform.OS === "ios" ? 52 : StatusBar.currentHeight ? StatusBar.currentHeight + 10 : 36;
+const MALE_AVATAR_ASSET = require("../../assets/male-avatar.png");
+const FEMALE_AVATAR_ASSET = require("../../assets/female-avatar.png");
 
 export default function ProfileScreen({ navigate, onScroll }) {
   const { user, isAuthenticated, logout, refreshProfile } = useAuth();
-  const { isDark, themeMode, setThemeMode } = useTheme();
+  const { theme, isDark, themeMode, themePreset, themePresets } = useTheme();
   const { favorites } = useFavorites();
-  const styles = React.useMemo(() => getStyles(isDark), [isDark]);
+  const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === "android";
+  const topInset = Math.max(insets.top, isAndroid ? StatusBar.currentHeight || 24 : 12) + 8;
+
+  const styles = React.useMemo(() => getStyles(theme, isDark), [theme, isDark]);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
+
+  const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const mutedColor = theme?.muted || (isDark ? "#9D99AD" : "#6D687A");
+  const goldColor = theme?.gold || (isDark ? "#F5C451" : "#E09F1F");
+  const errorColor = theme?.error || (isDark ? "#FF6B6B" : "#D32F2F");
+  const successColor = theme?.success || (isDark ? "#4ADE80" : "#2E7D32");
+  const onPrimary = theme?.onPrimary || "#FFFFFF";
 
   const isVerified = Boolean(user?.isEmailVerified || user?.email_verified);
 
@@ -67,9 +81,6 @@ export default function ProfileScreen({ navigate, onScroll }) {
     ]);
   };
 
-  const MALE_AVATAR_ASSET = require("../../assets/male-avatar.png");
-  const FEMALE_AVATAR_ASSET = require("../../assets/female-avatar.png");
-
   const resolveProfileAvatarSource = (userData) => {
     if (userData?.avatarUrl && typeof userData.avatarUrl === "string" && userData.avatarUrl.trim().length > 0) {
       return { uri: userData.avatarUrl.trim() };
@@ -97,71 +108,125 @@ export default function ProfileScreen({ navigate, onScroll }) {
   const userName = resolveUserName(user);
   const userEmail = isAuthenticated
     ? user?.email || ""
-    : "Sign in to manage your appointments and preferences";
+    : "Sign in to manage bookings & saved salons";
 
-  const accentColor = C.main;
+  const renderMenuRow = ({ icon, iconColor, title, subtitle, onPress, isLast = false }) => (
+    <TouchableOpacity
+      style={[styles.menuRow, !isLast && styles.menuRowDivider]}
+      onPress={() => {
+        triggerHaptic("selection");
+        onPress && onPress();
+      }}
+      activeOpacity={0.7}
+    >
+      <View style={styles.menuIconWrap}>
+        <Ionicons name={icon} size={20} color={iconColor || primary} />
+      </View>
+      <View style={styles.menuTextCol}>
+        <Text style={styles.menuTitle}>{title}</Text>
+        {subtitle ? <Text style={styles.menuSub}>{subtitle}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={mutedColor} />
+    </TouchableOpacity>
+  );
+
+  const activePresetLabel = themePresets?.[themePreset]?.label || "Electric Iris";
+  const activeModeLabel = themeMode === "system" ? "System" : themeMode === "dark" ? "Dark" : "Light";
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+      <DistrictAmbientAura isDark={isDark} height={360} variant="profile" />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: topInset }]}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
-        {/* Profile Header Section */}
-        <View style={styles.headerContainer}>
-          <View style={styles.headerTopRow}>
-            {/* Avatar & Edit Icon */}
+        {/* Minimal Top Header */}
+        <View style={styles.topBar}>
+          <Text style={styles.screenTitle}>Profile</Text>
+
+          <View style={styles.topRightActions}>
             <TouchableOpacity
-              style={styles.avatarWrap}
-              onPress={() => (isAuthenticated ? navigate && navigate("EditProfile") : navigate && navigate("Login"))}
-              activeOpacity={0.85}
+              style={styles.iconCircleBtn}
+              onPress={() => {
+                triggerHaptic("selection");
+                navigate && navigate("NotificationCenter");
+              }}
+              activeOpacity={0.75}
             >
-              <Image source={userAvatarSource} style={styles.avatarImage} contentFit="cover" />
-              <View style={styles.editBadge}>
-                <Ionicons name="pencil" size={12} color={C.textLight} />
-              </View>
+              <Ionicons name="notifications-outline" size={20} color={inkColor} />
+              <View style={styles.redBadgeDot} />
             </TouchableOpacity>
 
-            {/* Quick Action Icons */}
-            <View style={styles.topRightActions}>
-              <TouchableOpacity
-                style={styles.iconCircleBtn}
-                onPress={() => navigate && navigate("NotificationCenter")}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="notifications-outline" size={20} color={isDark ? "#F5F3F4" : C.ink} />
-                <View style={styles.redBadgeDot} />
-              </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconCircleBtn}
+              onPress={() => {
+                triggerHaptic("selection");
+                navigate && navigate("SavedSalons");
+              }}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="heart-outline" size={20} color={inkColor} />
+              {favorites.length > 0 && <View style={styles.favBadgeDot} />}
+            </TouchableOpacity>
+          </View>
+        </View>
 
-              <TouchableOpacity
-                style={styles.iconCircleBtn}
-                onPress={() => navigate && navigate("SavedSalons")}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="heart-outline" size={20} color={isDark ? "#F5F3F4" : C.ink} />
-                {favorites.length > 0 && <View style={styles.favBadgeDot} />}
-              </TouchableOpacity>
+        {/* Centered Profile Identity */}
+        <View style={styles.profileHero}>
+          <TouchableOpacity
+            style={styles.avatarWrap}
+            onPress={() => (isAuthenticated ? navigate && navigate("EditProfile") : navigate && navigate("Login"))}
+            activeOpacity={0.85}
+          >
+            <Image source={userAvatarSource} style={styles.avatarImage} contentFit="cover" />
+            <View style={styles.editBadge}>
+              <Ionicons name="pencil" size={11} color={onPrimary} />
             </View>
+          </TouchableOpacity>
+
+          <View style={styles.nameRow}>
+            <Text style={styles.userNameText} numberOfLines={1}>{userName}</Text>
+            {isAuthenticated && isVerified && (
+              <Ionicons name="checkmark-circle" size={16} color={successColor} />
+            )}
           </View>
 
-          {/* User Name & Subtext */}
-          <Text style={styles.userNameText}>{userName}</Text>
-          <Text style={styles.userSubtext}>{userEmail}</Text>
+          <Text style={styles.userSubtext} numberOfLines={1}>{userEmail}</Text>
 
-          {/* Auth Action Buttons (When Guest) */}
-          {!isAuthenticated && (
+          {isAuthenticated ? (
+            <View style={styles.heroChipsRow}>
+              <TouchableOpacity
+                style={styles.editProfilePill}
+                onPress={() => navigate && navigate("EditProfile")}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="create-outline" size={14} color={primary} />
+                <Text style={styles.editProfilePillText}>Edit Profile</Text>
+              </TouchableOpacity>
+
+              {!isVerified && (
+                <TouchableOpacity
+                  style={styles.verifyPromptPill}
+                  onPress={() => setShowVerifyModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="mail-unread-outline" size={14} color={goldColor} />
+                  <Text style={styles.verifyPromptText}>Verify Email</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
             <View style={styles.authButtonsRow}>
               <TouchableOpacity
                 style={styles.primaryAuthBtn}
                 onPress={() => navigate && navigate("Login")}
                 activeOpacity={0.88}
               >
-                <Text style={styles.primaryAuthBtnText}>Login / Sign Up</Text>
-                <Ionicons name="arrow-forward" size={16} color={C.textLight} style={{ marginLeft: 6 }} />
+                <Text style={styles.primaryAuthBtnText}>Sign In</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -175,180 +240,141 @@ export default function ProfileScreen({ navigate, onScroll }) {
           )}
         </View>
 
-        {/* Promo / Self Care Card Banner */}
-        <TouchableOpacity
-          style={styles.promoCard}
-          onPress={() => navigate && navigate("Home")}
-          activeOpacity={0.9}
-        >
-          <View style={styles.promoContentCol}>
-            <View style={styles.promoTagPill}>
-              <Text style={styles.promoTagText}>SELF CARE</Text>
-            </View>
-            <Text style={styles.promoTitle}>Beauty Looks Better With You</Text>
-            <Text style={styles.promoSub}>
-              Book appointments, save favorites and get personalized offers.
+        {/* Unified Quick Bar */}
+        <View style={styles.quickBar}>
+          <TouchableOpacity
+            style={styles.quickBarItem}
+            onPress={() => {
+              triggerHaptic("selection");
+              navigate && navigate("Bookings");
+            }}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="calendar-outline" size={20} color={primary} />
+            <Text style={styles.quickBarLabel}>Bookings</Text>
+          </TouchableOpacity>
+
+          <View style={styles.quickBarDivider} />
+
+          <TouchableOpacity
+            style={styles.quickBarItem}
+            onPress={() => {
+              triggerHaptic("selection");
+              navigate && navigate("SavedSalons");
+            }}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="heart-outline" size={20} color={isDark ? "#D464B8" : "#C048A0"} />
+            <Text style={styles.quickBarLabel}>
+              Saved{favorites.length > 0 ? ` (${favorites.length})` : ""}
             </Text>
-            <View style={styles.promoLinkRow}>
-              <Text style={styles.promoLinkText}>Explore Services</Text>
-              <Ionicons name="arrow-forward" size={14} color={accentColor} style={{ marginLeft: 4 }} />
-            </View>
-          </View>
-          <View style={styles.promoIconWrap}>
-            <Ionicons name="sparkles" size={30} color={accentColor} />
-          </View>
+          </TouchableOpacity>
+
+          <View style={styles.quickBarDivider} />
+
+          <TouchableOpacity
+            style={styles.quickBarItem}
+            onPress={() => {
+              triggerHaptic("selection");
+              handleShareApp();
+            }}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="share-social-outline" size={20} color={goldColor} />
+            <Text style={styles.quickBarLabel}>Share</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Account Section */}
+        <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        <View style={styles.groupedCard}>
+          {renderMenuRow({
+            icon: "time-outline",
+            iconColor: primary,
+            title: "Appointment History",
+            subtitle: "Past and upcoming salon visits",
+            onPress: () => navigate && navigate("Bookings"),
+          })}
+          {renderMenuRow({
+            icon: "lock-closed-outline",
+            iconColor: goldColor,
+            title: "Change Password",
+            subtitle: "Update your security credentials",
+            onPress: () => (isAuthenticated ? navigate && navigate("EditProfile") : navigate && navigate("Login")),
+          })}
+          {renderMenuRow({
+            icon: "gift-outline",
+            iconColor: isDark ? "#D464B8" : "#C048A0",
+            title: "Invite Friends",
+            subtitle: "Share HairX and earn rewards",
+            onPress: () => navigate && navigate("InviteFriends"),
+            isLast: true,
+          })}
+        </View>
+
+        {/* Support & Experience Section */}
+        <Text style={styles.sectionLabel}>SUPPORT & APP</Text>
+        <View style={styles.groupedCard}>
+          {renderMenuRow({
+            icon: "color-palette-outline",
+            iconColor: primary,
+            title: "Appearance & Theme",
+            subtitle: `${activePresetLabel} • ${activeModeLabel}`,
+            onPress: () => navigate && navigate("Appearance"),
+          })}
+          {renderMenuRow({
+            icon: "help-circle-outline",
+            iconColor: isDark ? "#64B5F6" : "#2563EB",
+            title: "FAQs & Support",
+            subtitle: "Answers to common questions",
+            onPress: () => navigate && navigate("Support"),
+          })}
+          {renderMenuRow({
+            icon: "information-circle-outline",
+            iconColor: primary,
+            title: "About HairX",
+            subtitle: "Our story and studio network",
+            onPress: () => navigate && navigate("About"),
+          })}
+          {renderMenuRow({
+            icon: "sparkles-outline",
+            iconColor: goldColor,
+            title: "App Tour",
+            subtitle: "Preview the onboarding pages",
+            onPress: () => navigate && navigate("Onboarding", { fromProfile: true }),
+            isLast: true,
+          })}
+        </View>
+
+        {/* Clean Session Button */}
+        <TouchableOpacity
+          style={[
+            styles.sessionBtn,
+            isAuthenticated ? styles.logoutBtn : styles.loginBtn,
+          ]}
+          onPress={() => {
+            triggerHaptic("selection");
+            if (isAuthenticated) handleLogoutPress();
+            else navigate && navigate("Login");
+          }}
+          activeOpacity={0.78}
+        >
+          <Ionicons
+            name={isAuthenticated ? "log-out-outline" : "log-in-outline"}
+            size={18}
+            color={isAuthenticated ? errorColor : primary}
+          />
+          <Text
+            style={[
+              styles.sessionBtnText,
+              { color: isAuthenticated ? errorColor : primary },
+            ]}
+          >
+            {isAuthenticated ? "Sign Out" : "Sign In"}
+          </Text>
         </TouchableOpacity>
 
-        {/* App Appearance Card */}
-        <View style={styles.themeCard}>
-          <Text style={styles.themeCardHeader}>APP APPEARANCE</Text>
-          <View style={styles.themeSegmentRow}>
-            <TouchableOpacity
-              style={[styles.themeTab, themeMode === "light" && styles.themeTabActive]}
-              onPress={() => { triggerHaptic("selection"); setThemeMode("light"); }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="sunny"
-                size={14}
-                color={themeMode === "light" ? C.textLight : C.muted}
-              />
-              <Text style={[styles.themeTabLabel, themeMode === "light" && styles.themeTabLabelActive]}>
-                Light
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.themeTab, themeMode === "dark" && styles.themeTabActive]}
-              onPress={() => { triggerHaptic("selection"); setThemeMode("dark"); }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="moon"
-                size={14}
-                color={themeMode === "dark" ? C.textLight : C.muted}
-              />
-              <Text style={[styles.themeTabLabel, themeMode === "dark" && styles.themeTabLabelActive]}>
-                Dark
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.themeTab, themeMode === "system" && styles.themeTabActive]}
-              onPress={() => { triggerHaptic("selection"); setThemeMode("system"); }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="phone-portrait-outline"
-                size={14}
-                color={themeMode === "system" ? C.textLight : C.muted}
-              />
-              <Text style={[styles.themeTabLabel, themeMode === "system" && styles.themeTabLabelActive]}>
-                System
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Menu Items Cards */}
-        <View style={styles.menuGroup}>
-          {/* 1. Appointment History */}
-          <TouchableOpacity
-            style={styles.menuCard}
-            onPress={() => navigate && navigate("Bookings")}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(10, 132, 255, 0.15)" : C.infoBg }]}>
-              <Ionicons name="calendar-outline" size={20} color={accentColor} />
-            </View>
-            <View style={styles.menuTextCol}>
-              <Text style={styles.menuTitle}>Appointment History</Text>
-              <Text style={styles.menuSub}>View and manage your bookings</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={C.muted} />
-          </TouchableOpacity>
-
-
-          {/* 4. Change Password */}
-          <TouchableOpacity
-            style={styles.menuCard}
-            onPress={() => (isAuthenticated ? navigate && navigate("EditProfile") : navigate && navigate("Login"))}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : C.goldTint }]}>
-              <Ionicons name="lock-closed-outline" size={20} color={C.warning} />
-            </View>
-            <View style={styles.menuTextCol}>
-              <Text style={styles.menuTitle}>Change Password</Text>
-              <Text style={styles.menuSub}>Keep your account secure</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={C.muted} />
-          </TouchableOpacity>
-
-          {/* 5. Invite Friends */}
-          <TouchableOpacity
-            style={styles.menuCard}
-            onPress={() => navigate && navigate("InviteFriends")}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(139, 92, 246, 0.15)" : C.infoBg }]}>
-              <Ionicons name="people-outline" size={20} color={C.info} />
-            </View>
-            <View style={styles.menuTextCol}>
-              <Text style={styles.menuTitle}>Invite Friends</Text>
-              <Text style={styles.menuSub}>Earn rewards together</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={C.muted} />
-          </TouchableOpacity>
-
-          {/* 6. FAQs */}
-          <TouchableOpacity
-            style={styles.menuCard}
-            onPress={() => navigate && navigate("Support")}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.15)" : C.errorBg }]}>
-              <Ionicons name="chatbubble-ellipses-outline" size={20} color={C.error} />
-            </View>
-            <View style={styles.menuTextCol}>
-              <Text style={styles.menuTitle}>FAQs</Text>
-              <Text style={styles.menuSub}>Find answers to common questions</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={C.muted} />
-          </TouchableOpacity>
-
-          {/* 7. About Us */}
-          <TouchableOpacity
-            style={styles.menuCard}
-            onPress={() => navigate && navigate("About")}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(99, 102, 241, 0.15)" : C.infoBg }]}>
-              <Ionicons name="information-circle-outline" size={20} color={C.info} />
-            </View>
-            <View style={styles.menuTextCol}>
-              <Text style={styles.menuTitle}>About Us</Text>
-              <Text style={styles.menuSub}>Learn more about our app</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={C.muted} />
-          </TouchableOpacity>
-
-          {/* 8. Login / Logout */}
-          <TouchableOpacity
-            style={styles.menuCard}
-            onPress={isAuthenticated ? handleLogoutPress : () => navigate && navigate("Login")}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(16, 185, 129, 0.15)" : C.successBg }]}>
-              <Ionicons name={isAuthenticated ? "log-out-outline" : "log-in-outline"} size={20} color={C.success} />
-            </View>
-            <View style={styles.menuTextCol}>
-              <Text style={styles.menuTitle}>{isAuthenticated ? "Logout" : "Login"}</Text>
-              <Text style={styles.menuSub}>{isAuthenticated ? "Sign out of your account" : "Access your account"}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={C.muted} />
-          </TouchableOpacity>
-        </View>
+        <Text style={styles.versionFooter}>HairX • v1.0.1</Text>
       </ScrollView>
 
       <VerifyEmailModal
@@ -361,12 +387,18 @@ export default function ProfileScreen({ navigate, onScroll }) {
   );
 }
 
-function getStyles(isDark) {
-  const accentColor = C.main;
-  const bg = isDark ? "#0A0A0A" : C.bg;
-  const surface = isDark ? "#141414" : C.surface;
-  const border = isDark ? "rgba(255,255,255,0.06)" : C.border;
-  const ink = isDark ? "#F5F3F4" : C.ink;
+function getStyles(theme, isDark) {
+  const bg = theme?.canvas || (isDark ? "#0C0B13" : "#F8F7FB");
+  const surface = theme?.surface || (isDark ? "#151421" : "#FFFFFF");
+  const surfaceStrong = theme?.surfaceStrong || (isDark ? "#1D1B2B" : "#F1EEF8");
+  const ink = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const muted = theme?.muted || (isDark ? "#9D99AD" : "#6D687A");
+  const mutedSoft = theme?.mutedSoft || (isDark ? "#635E75" : "#9B96A8");
+  const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onPrimary = theme?.onPrimary || "#FFFFFF";
+  const border = theme?.hairline || (isDark ? "rgba(255,255,255,0.08)" : "#EAE6F3");
+  const error = theme?.error || (isDark ? "#FF6B6B" : "#D32F2F");
+  const gold = theme?.gold || (isDark ? "#F5C451" : "#E09F1F");
 
   return StyleSheet.create({
     container: {
@@ -375,29 +407,82 @@ function getStyles(isDark) {
     },
     scrollContent: {
       paddingHorizontal: 20,
-      paddingTop: TOP_INSET + 6,
-      paddingBottom: 110,
+      paddingBottom: 120,
     },
-    headerContainer: {
-      marginBottom: 20,
-    },
-    headerTopRow: {
+
+    // ── Top Bar ──────────────────────────────────────────────
+    topBar: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      marginBottom: 16,
+    },
+    screenTitle: {
+      fontFamily: FF.display,
+      fontSize: 30,
+      color: ink,
+      letterSpacing: 0.2,
+    },
+    topRightActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    iconCircleBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: isDark ? "rgba(21, 20, 33, 0.78)" : "rgba(255, 255, 255, 0.9)",
+      borderWidth: 1,
+      borderColor: border,
+      alignItems: "center",
+      justifyContent: "center",
+      position: "relative",
+    },
+    redBadgeDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      backgroundColor: error,
+      position: "absolute",
+      top: 9,
+      right: 10,
+    },
+    favBadgeDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      backgroundColor: primary,
+      position: "absolute",
+      top: 9,
+      right: 10,
+    },
+
+    // ── Centered Profile Hero ────────────────────────────────
+    profileHero: {
+      alignItems: "center",
+      paddingVertical: 14,
       marginBottom: 14,
     },
     avatarWrap: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
+      width: 82,
+      height: 82,
+      borderRadius: 41,
       position: "relative",
-      backgroundColor: isDark ? surface : C.border,
+      backgroundColor: surfaceStrong,
+      borderWidth: 2.5,
+      borderColor: primary,
+      marginBottom: 12,
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isDark ? 0.35 : 0.16,
+      shadowRadius: 16,
+      elevation: 5,
     },
     avatarImage: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
+      width: "100%",
+      height: "100%",
+      borderRadius: 39,
     },
     editBadge: {
       position: "absolute",
@@ -406,170 +491,163 @@ function getStyles(isDark) {
       width: 24,
       height: 24,
       borderRadius: 12,
-      backgroundColor: accentColor,
+      backgroundColor: primary,
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 2,
       borderColor: bg,
     },
-    topRightActions: {
+    nameRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
+      gap: 6,
     },
-    iconCircleBtn: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
+    userNameText: {
+      fontFamily: FF.display,
+      fontSize: 22,
+      color: ink,
+      letterSpacing: 0.2,
+    },
+    userSubtext: {
+      fontSize: 13.5,
+      fontFamily: "DMSans_400Regular",
+      color: muted,
+      marginTop: 3,
+      textAlign: "center",
+    },
+    heroChipsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 12,
+    },
+    editProfilePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 9999,
       backgroundColor: surface,
       borderWidth: 1,
       borderColor: border,
+    },
+    editProfilePillText: {
+      fontSize: 12.5,
+      fontFamily: "DMSans_600SemiBold",
+      color: primary,
+    },
+    verifyPromptPill: {
+      flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      position: "relative",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 9999,
+      backgroundColor: isDark ? "rgba(245, 196, 81, 0.14)" : "rgba(224, 159, 31, 0.12)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(245, 196, 81, 0.3)" : "rgba(224, 159, 31, 0.3)",
     },
-    redBadgeDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: C.error,
-      position: "absolute",
-      top: 10,
-      right: 10,
-      borderWidth: 1.5,
-      borderColor: surface,
-    },
-    favBadgeDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: accentColor,
-      position: "absolute",
-      top: 10,
-      right: 10,
-    },
-    userNameText: {
-      fontFamily: FONT_FAMILY.displayBold,
-      fontSize: 22,
-      color: ink,
-      letterSpacing: 0.3,
-      marginBottom: 4,
-    },
-    userSubtext: {
-      fontSize: 13,
-      fontFamily: "DMSans_400Regular",
-      color: C.muted,
-      lineHeight: 18,
-      marginBottom: 14,
+    verifyPromptText: {
+      fontSize: 12,
+      fontFamily: "DMSans_600SemiBold",
+      color: gold,
     },
     authButtonsRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      marginTop: 4,
+      marginTop: 14,
+      width: "100%",
+      paddingHorizontal: 12,
     },
     primaryAuthBtn: {
-      backgroundColor: accentColor,
-      flexDirection: "row",
-      ...getPlatformButtonStyle(isDark, "filled"),
-      paddingHorizontal: 18,
+      flex: 1,
+      backgroundColor: primary,
+      alignItems: "center",
+      justifyContent: "center",
       height: 44,
+      borderRadius: 14,
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: isDark ? 0.3 : 0.2,
+      shadowRadius: 12,
+      elevation: 4,
     },
     primaryAuthBtnText: {
-      color: C.textLight,
-      fontSize: 13.5,
-      fontFamily: "Oswald_700Bold",
+      color: onPrimary,
+      fontSize: 14,
+      fontFamily: "DMSans_600SemiBold",
     },
     secondaryAuthBtn: {
+      flex: 1,
       backgroundColor: surface,
       alignItems: "center",
       justifyContent: "center",
-      paddingHorizontal: 16,
       height: 44,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: border,
     },
     secondaryAuthBtnText: {
-      color: C.muted,
-      fontSize: 13.5,
-      fontFamily: "Oswald_600SemiBold",
-    },
-    promoCard: {
-      backgroundColor: surface,
-      ...getPlatformCardStyle(isDark),
-      padding: 16,
-      marginBottom: 16,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    promoContentCol: {
-      flex: 1,
-      paddingRight: 10,
-    },
-    promoTagPill: {
-      backgroundColor: isDark ? "rgba(10, 132, 255, 0.15)" : C.infoBg,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 6,
-      alignSelf: "flex-start",
-      marginBottom: 6,
-    },
-    promoTagText: {
-      fontSize: 9.5,
-      fontFamily: "Oswald_700Bold",
-      color: accentColor,
-      letterSpacing: 0.8,
-    },
-    promoTitle: {
-      fontSize: 16,
-      fontFamily: "Oswald_700Bold",
       color: ink,
-      letterSpacing: 0.15,
-      marginBottom: 4,
+      fontSize: 14,
+      fontFamily: "DMSans_600SemiBold",
     },
-    promoSub: {
-      fontSize: 12.5,
-      color: C.muted,
-      lineHeight: 17,
-      marginBottom: 10,
-    },
-    promoLinkRow: {
+
+    // ── Unified Quick Bar ────────────────────────────────────
+    quickBar: {
       flexDirection: "row",
       alignItems: "center",
+      backgroundColor: surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: border,
+      paddingVertical: 14,
+      marginBottom: 16,
     },
-    promoLinkText: {
-      fontSize: 12.5,
-      fontFamily: "Oswald_700Bold",
-      color: accentColor,
-    },
-    promoIconWrap: {
-      width: 52,
-      height: 52,
-      borderRadius: 16,
-      backgroundColor: isDark ? "rgba(10, 132, 255, 0.15)" : C.infoBg,
+    quickBarItem: {
+      flex: 1,
       alignItems: "center",
       justifyContent: "center",
+      gap: 5,
     },
+    quickBarDivider: {
+      width: 1,
+      height: 28,
+      backgroundColor: border,
+    },
+    quickBarLabel: {
+      fontSize: 12.5,
+      fontFamily: "DMSans_600SemiBold",
+      color: ink,
+    },
+
+    // ── Appearance Card ──────────────────────────────────────
     themeCard: {
       backgroundColor: surface,
-      ...getPlatformCardStyle(isDark),
+      borderRadius: 18,
       padding: 14,
-      marginBottom: 16,
+      marginBottom: 20,
+      borderWidth: 1,
+      borderColor: border,
     },
-    themeCardHeader: {
-      fontSize: 10,
-      fontFamily: "Oswald_700Bold",
-      color: C.muted,
-      letterSpacing: 1,
+    themeHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
       marginBottom: 10,
+    },
+    themeTitle: {
+      fontSize: 13.5,
+      fontFamily: "DMSans_600SemiBold",
+      color: ink,
     },
     themeSegmentRow: {
       flexDirection: "row",
-      backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#F0EEEF",
-      borderRadius: 10,
-      padding: 3,
+      backgroundColor: surfaceStrong,
+      borderRadius: 12,
+      padding: 4,
     },
     themeTab: {
       flex: 1,
@@ -577,57 +655,139 @@ function getStyles(isDark) {
       alignItems: "center",
       justifyContent: "center",
       paddingVertical: 8,
-      borderRadius: 10,
+      borderRadius: 9,
       gap: 6,
     },
     themeTabActive: {
-      backgroundColor: accentColor,
-      shadowColor: accentColor,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.25,
-      shadowRadius: 4,
-      elevation: 2,
+      backgroundColor: primary,
     },
     themeTabLabel: {
-      fontSize: 12,
-      fontFamily: "Oswald_600SemiBold",
-      color: C.muted,
+      fontSize: 12.5,
+      fontFamily: "DMSans_500Medium",
+      color: muted,
     },
     themeTabLabelActive: {
-      color: C.textLight,
-      fontFamily: "Oswald_700Bold",
+      color: onPrimary,
+      fontFamily: "DMSans_600SemiBold",
     },
-    menuGroup: {
-      gap: 10,
+    presetSection: {
+      marginTop: 14,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: border,
     },
-    menuCard: {
+    presetLabel: {
+      fontSize: 10,
+      fontFamily: "Oswald_600SemiBold",
+      color: muted,
+      letterSpacing: 1.2,
+      marginBottom: 9,
+    },
+    presetRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    presetChip: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: surface,
-      ...getPlatformCardStyle(isDark),
-      padding: 14,
-    },
-    menuIconBox: {
-      width: 40,
-      height: 40,
+      justifyContent: "center",
+      gap: 7,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
       borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: border,
+      backgroundColor: "transparent",
+    },
+    presetSwatch: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
       alignItems: "center",
       justifyContent: "center",
-      marginRight: 14,
+    },
+    presetChipText: {
+      fontSize: 11.5,
+      fontFamily: "DMSans_500Medium",
+      color: muted,
+    },
+
+    // ── Grouped Menu Cards ───────────────────────────────────
+    sectionLabel: {
+      fontSize: 10.5,
+      fontFamily: "Oswald_600SemiBold",
+      color: muted,
+      letterSpacing: 1.4,
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+    groupedCard: {
+      backgroundColor: surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: border,
+      marginBottom: 20,
+      overflow: "hidden",
+    },
+    menuRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 14,
+      paddingHorizontal: 15,
+    },
+    menuRowDivider: {
+      borderBottomWidth: 1,
+      borderBottomColor: border,
+    },
+    menuIconWrap: {
+      width: 32,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 12,
     },
     menuTextCol: {
       flex: 1,
     },
     menuTitle: {
       fontSize: 14.5,
-      fontFamily: "Oswald_600SemiBold",
+      fontFamily: "DMSans_600SemiBold",
       color: ink,
-      marginBottom: 2,
+      marginBottom: 1,
     },
     menuSub: {
       fontSize: 12,
       fontFamily: "DMSans_400Regular",
-      color: C.muted,
+      color: muted,
+    },
+
+    // ── Session Button ───────────────────────────────────────
+    sessionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      height: 48,
+      borderRadius: 16,
+      borderWidth: 1,
+    },
+    logoutBtn: {
+      backgroundColor: isDark ? "rgba(255, 107, 107, 0.10)" : "rgba(211, 47, 47, 0.06)",
+      borderColor: isDark ? "rgba(255, 107, 107, 0.25)" : "rgba(211, 47, 47, 0.2)",
+    },
+    loginBtn: {
+      backgroundColor: isDark ? "rgba(124, 92, 255, 0.12)" : "rgba(94, 53, 177, 0.08)",
+      borderColor: isDark ? "rgba(124, 92, 255, 0.3)" : "rgba(94, 53, 177, 0.22)",
+    },
+    sessionBtnText: {
+      fontSize: 14.5,
+      fontFamily: "DMSans_600SemiBold",
+    },
+    versionFooter: {
+      fontSize: 11.5,
+      fontFamily: "DMSans_400Regular",
+      color: mutedSoft,
+      textAlign: "center",
+      marginTop: 16,
     },
   });
 }

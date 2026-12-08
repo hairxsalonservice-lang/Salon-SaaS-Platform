@@ -10,29 +10,29 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
+import { triggerHaptic } from "../theme/appleMotion";
 import AppleBottomSheet from "./AppleBottomSheet";
-import AppleTouchable from "./AppleTouchable";
-import { C } from "../theme";
+import { FF } from "../theme";
 
 const RATING_OPTIONS = [
-  { id: "all", label: "Any Rating" },
-  { id: "4.0", label: "4.0+ ★" },
-  { id: "4.5", label: "4.5+ ★ (Top Rated)" },
-  { id: "4.8", label: "4.8+ ★ (Premier)" },
+  { id: "all", label: "Any Rating", icon: null },
+  { id: "4.0", label: "4.0+", icon: "star" },
+  { id: "4.5", label: "4.5+ Top", icon: "star" },
+  { id: "4.8", label: "4.8+ Premier", icon: "star" },
 ];
 
 const PRICE_OPTIONS = [
   { id: "all", label: "All Prices" },
-  { id: "budget", label: "₹ Budget (< ₹500)" },
-  { id: "moderate", label: "₹₹ Moderate (₹500-₹1500)" },
-  { id: "luxury", label: "₹₹₹ Luxury (₹1500+)" },
+  { id: "budget", label: "₹ Under ₹500" },
+  { id: "moderate", label: "₹₹ ₹500–₹1500" },
+  { id: "luxury", label: "₹₹₹ ₹1500+" },
 ];
 
 const SORT_OPTIONS = [
-  { id: "recommended", label: "Recommended" },
-  { id: "rating", label: "Highest Rated" },
-  { id: "price_low", label: "Price: Low to High" },
-  { id: "price_high", label: "Price: High to Low" },
+  { id: "recommended", label: "Recommended", icon: "sparkles-outline" },
+  { id: "rating", label: "Highest Rated", icon: "star-outline" },
+  { id: "price_low", label: "Price: Low to High", icon: "trending-up-outline" },
+  { id: "price_high", label: "Price: High to Low", icon: "trending-down-outline" },
 ];
 
 const SERVICE_OPTIONS = [
@@ -49,7 +49,12 @@ export default function FilterModal({
   onClose,
 }) {
   const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const styles = React.useMemo(() => getStyles(theme, isDark), [theme, isDark]);
+
+  const primaryColor = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onPrimary = theme?.onPrimary || "#FFFFFF";
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const goldColor = theme?.gold || (isDark ? "#F5C451" : "#E09F1F");
 
   const [minRating, setMinRating] = useState(filters.minRating || "all");
   const [priceRange, setPriceRange] = useState(filters.priceRange || "all");
@@ -73,6 +78,7 @@ export default function FilterModal({
   ].filter(Boolean).length;
 
   const handleReset = () => {
+    triggerHaptic("selection");
     setMinRating("all");
     setPriceRange("all");
     setSortBy("recommended");
@@ -80,6 +86,7 @@ export default function FilterModal({
   };
 
   const handleApply = () => {
+    triggerHaptic("impactLight");
     if (onApplyFilters) {
       onApplyFilters({
         minRating,
@@ -105,18 +112,21 @@ export default function FilterModal({
             <TouchableOpacity
               style={styles.resetBtn}
               onPress={handleReset}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Text style={styles.resetBtnText}>Reset All</Text>
+              <Text style={styles.resetBtnText}>Reset ({activeCount})</Text>
             </TouchableOpacity>
           )}
 
           <TouchableOpacity
             style={styles.closeBtn}
-            onPress={onClose}
-            activeOpacity={0.7}
+            onPress={() => {
+              triggerHaptic("selection");
+              onClose && onClose();
+            }}
+            activeOpacity={0.75}
           >
-            <Ionicons name="close" size={20} color={C.ink} />
+            <Ionicons name="close" size={19} color={inkColor} />
           </TouchableOpacity>
         </View>
 
@@ -139,9 +149,18 @@ export default function FilterModal({
                       styles.chip,
                       isSelected ? styles.chipSelected : styles.chipUnselected,
                     ]}
-                    onPress={() => setSortBy(opt.id)}
+                    onPress={() => {
+                      triggerHaptic("selection");
+                      setSortBy(opt.id);
+                    }}
                     activeOpacity={0.8}
                   >
+                    <Ionicons
+                      name={opt.icon}
+                      size={14}
+                      color={isSelected ? onPrimary : primaryColor}
+                      style={{ marginRight: 6 }}
+                    />
                     <Text
                       style={[
                         styles.chipText,
@@ -169,9 +188,20 @@ export default function FilterModal({
                       styles.chip,
                       isSelected ? styles.chipSelected : styles.chipUnselected,
                     ]}
-                    onPress={() => setMinRating(opt.id)}
+                    onPress={() => {
+                      triggerHaptic("selection");
+                      setMinRating(opt.id);
+                    }}
                     activeOpacity={0.8}
                   >
+                    {opt.icon && (
+                      <Ionicons
+                        name={opt.icon}
+                        size={13}
+                        color={isSelected ? onPrimary : goldColor}
+                        style={{ marginRight: 5 }}
+                      />
+                    )}
                     <Text
                       style={[
                         styles.chipText,
@@ -199,7 +229,10 @@ export default function FilterModal({
                       styles.chip,
                       isSelected ? styles.chipSelected : styles.chipUnselected,
                     ]}
-                    onPress={() => setPriceRange(opt.id)}
+                    onPress={() => {
+                      triggerHaptic("selection");
+                      setPriceRange(opt.id);
+                    }}
                     activeOpacity={0.8}
                   >
                     <Text
@@ -229,13 +262,16 @@ export default function FilterModal({
                       styles.chip,
                       isSelected ? styles.chipSelected : styles.chipUnselected,
                     ]}
-                    onPress={() => setServiceType(opt.id)}
+                    onPress={() => {
+                      triggerHaptic("selection");
+                      setServiceType(opt.id);
+                    }}
                     activeOpacity={0.8}
                   >
                     <Ionicons
                       name={opt.icon}
                       size={14}
-                      color={isSelected ? C.textLight : theme.primary}
+                      color={isSelected ? onPrimary : primaryColor}
                       style={{ marginRight: 6 }}
                     />
                     <Text
@@ -253,16 +289,26 @@ export default function FilterModal({
           </View>
         </ScrollView>
 
-        {/* Bottom Apply Button */}
+        {/* Bottom Apply Footer */}
         <View style={styles.footer}>
+          {activeCount > 0 && (
+            <TouchableOpacity
+              style={styles.footerResetBtn}
+              onPress={handleReset}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.footerResetText}>Clear</Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
             style={styles.applyBtn}
             onPress={handleApply}
             activeOpacity={0.88}
           >
-            <Ionicons name="checkmark-circle" size={20} color={C.textLight} style={{ marginRight: 8 }} />
+            <Ionicons name="checkmark-circle" size={19} color={onPrimary} style={{ marginRight: 7 }} />
             <Text style={styles.applyBtnText}>
-              Apply Filters {activeCount > 0 ? `(${activeCount})` : ""}
+              Apply Filters{activeCount > 0 ? ` (${activeCount})` : ""}
             </Text>
           </TouchableOpacity>
         </View>
@@ -272,52 +318,63 @@ export default function FilterModal({
 }
 
 function getStyles(theme, isDark) {
-  const primaryColor = theme?.primary || C.main;
+  const surface = theme?.surface || (isDark ? "#151421" : "#FFFFFF");
+  const surfaceStrong = theme?.surfaceStrong || (isDark ? "#1D1B2B" : "#F1EEF8");
+  const ink = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
+  const muted = theme?.muted || (isDark ? "#9D99AD" : "#6D687A");
+  const border = theme?.hairline || (isDark ? "rgba(255,255,255,0.08)" : "#EAE6F3");
+  const primaryColor = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const onPrimary = theme?.onPrimary || "#FFFFFF";
+
   return StyleSheet.create({
     sheetInner: {
       flex: 1,
-      backgroundColor: C.surface,
+      backgroundColor: surface,
       paddingHorizontal: 20,
-      paddingTop: 12,
-      paddingBottom: Platform.OS === "ios" ? 28 : 16,
+      paddingTop: 10,
+      paddingBottom: Platform.OS === "ios" ? 28 : 18,
     },
     header: {
       flexDirection: "row",
       alignItems: "center",
       paddingBottom: 16,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: isDark ? C.border : C.border,
+      borderBottomWidth: 1,
+      borderBottomColor: border,
     },
     eyebrow: {
       fontSize: 10,
-      fontFamily: "Oswald_700Bold",
+      fontFamily: "Oswald_600SemiBold",
       color: primaryColor,
-      letterSpacing: 1.2,
+      letterSpacing: 1.5,
       marginBottom: 2,
     },
     title: {
-      fontSize: 22,
-      fontFamily: "Oswald_700Bold",
-      color: C.ink,
-      letterSpacing: 0.15,
+      fontSize: 24,
+      fontFamily: FF.display,
+      color: ink,
+      letterSpacing: 0.2,
     },
     resetBtn: {
       paddingHorizontal: 12,
       paddingVertical: 6,
-      marginRight: 8,
-      backgroundColor: isDark ? "rgba(212, 155, 69, 0.15)" : "rgba(196, 139, 54, 0.08)",
-      borderRadius: 12,
+      marginRight: 10,
+      backgroundColor: primaryColor + "18",
+      borderRadius: 9999,
+      borderWidth: 1,
+      borderColor: primaryColor + "33",
     },
     resetBtnText: {
       fontSize: 12,
-      fontFamily: "Oswald_700Bold",
+      fontFamily: "DMSans_600SemiBold",
       color: primaryColor,
     },
     closeBtn: {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: C.border,
+      backgroundColor: surfaceStrong,
+      borderWidth: 1,
+      borderColor: border,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -325,61 +382,81 @@ function getStyles(theme, isDark) {
       flex: 1,
     },
     scrollContent: {
-      paddingVertical: 16,
-      gap: 20,
+      paddingVertical: 18,
+      gap: 22,
     },
     section: {
-      gap: 8,
+      gap: 10,
     },
     sectionTitle: {
-      fontSize: 10,
-      fontFamily: "Oswald_700Bold",
-      color: isDark ? C.muted : C.muted,
-      letterSpacing: 1,
-      marginBottom: 4,
+      fontSize: 10.5,
+      fontFamily: "Oswald_600SemiBold",
+      color: muted,
+      letterSpacing: 1.3,
     },
     chipGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 8,
+      gap: 9,
     },
     chip: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
+      paddingHorizontal: 14,
       paddingVertical: 10,
-      borderRadius: 20,
+      borderRadius: 14,
     },
     chipSelected: {
       backgroundColor: primaryColor,
+      borderWidth: 1,
+      borderColor: primaryColor,
       shadowColor: primaryColor,
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.3,
-      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: isDark ? 0.35 : 0.22,
+      shadowRadius: 8,
       elevation: 3,
     },
     chipUnselected: {
-      backgroundColor: isDark ? C.surface : C.lifted,
+      backgroundColor: surfaceStrong,
       borderWidth: 1,
-      borderColor: isDark ? C.surface : C.border,
+      borderColor: border,
     },
     chipText: {
-      fontSize: 13,
+      fontSize: 13.5,
     },
     chipTextSelected: {
-      color: C.textLight,
-      fontFamily: "Oswald_700Bold",
+      color: onPrimary,
+      fontFamily: "DMSans_600SemiBold",
     },
     chipTextUnselected: {
-      color: isDark ? C.border : C.surface,
-      fontFamily: "Oswald_600SemiBold",
+      color: ink,
+      fontFamily: "DMSans_500Medium",
     },
     footer: {
-      paddingTop: 12,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: isDark ? C.border : C.border,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingTop: 14,
+      borderTopWidth: 1,
+      borderTopColor: border,
+    },
+    footerResetBtn: {
+      height: 50,
+      paddingHorizontal: 20,
+      borderRadius: 16,
+      backgroundColor: surfaceStrong,
+      borderWidth: 1,
+      borderColor: border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    footerResetText: {
+      fontSize: 14,
+      fontFamily: "DMSans_600SemiBold",
+      color: ink,
     },
     applyBtn: {
+      flex: 1,
       backgroundColor: primaryColor,
       flexDirection: "row",
       alignItems: "center",
@@ -387,15 +464,15 @@ function getStyles(theme, isDark) {
       height: 50,
       borderRadius: 16,
       shadowColor: primaryColor,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.35,
-      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: isDark ? 0.35 : 0.25,
+      shadowRadius: 12,
       elevation: 4,
     },
     applyBtnText: {
-      color: C.textLight,
+      color: onPrimary,
       fontSize: 15,
-      fontFamily: "Oswald_700Bold",
+      fontFamily: "DMSans_600SemiBold",
       letterSpacing: 0.2,
     },
   });

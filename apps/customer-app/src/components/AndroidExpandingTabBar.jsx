@@ -1,17 +1,19 @@
 // src/components/AndroidExpandingTabBar.jsx
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   Pressable,
   StyleSheet,
   Platform,
+  Animated as RNAnimated,
 } from "react-native";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
   withTiming,
+  withSequence,
   Easing,
 } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
@@ -19,36 +21,44 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { triggerHaptic } from "../theme/appleMotion";
-import { C } from "../theme";
 
 const isIOS = Platform.OS === "ios";
-const TAB_SPRING = { damping: 20, stiffness: 260, mass: 0.7 };
+const POINTER_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+const ROW_PADDING_H = 8;
 
-function AnimatedTabItem({ tab, isSelected, tabActiveColor, inactiveColor, androidActiveBg, onSelectTab }) {
-  const activeProgress = useSharedValue(isSelected ? 1 : 0);
+function AnimatedTabItem({ tab, isSelected, inactiveColor, onSelectTab }) {
   const pressScale = useSharedValue(1);
+  const iconScale = useSharedValue(isSelected ? 1 : 0.95);
+  const labelOpacity = useSharedValue(isSelected ? 1 : 0);
 
   useEffect(() => {
-    activeProgress.value = withSpring(isSelected ? 1 : 0, TAB_SPRING);
-  }, [isSelected, activeProgress]);
+    if (isSelected) {
+      labelOpacity.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+      iconScale.value = withSequence(
+        withTiming(1.1, { duration: 130, easing: Easing.out(Easing.cubic) }),
+        withSpring(1, { damping: 20, stiffness: 240, mass: 0.7 })
+      );
+    } else {
+      labelOpacity.value = withTiming(0, { duration: 100 });
+      iconScale.value = withTiming(0.95, { duration: 180, easing: Easing.out(Easing.cubic) });
+    }
+  }, [isSelected, iconScale, labelOpacity]);
 
-  const iconWrapStyle = useAnimatedStyle(() => ({
-    transform: [
-      { scale: pressScale.value * (1 + activeProgress.value * 0.07) },
-    ],
+  const itemScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
   }));
 
-  const pillStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(isSelected ? 1 : 0, {
-      duration: 180,
-      easing: Easing.out(Easing.cubic),
-    }),
-    transform: [{ scaleX: 0.85 + activeProgress.value * 0.15 }],
+  const iconAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: iconScale.value }],
   }));
 
-  const iconColor = isSelected ? tabActiveColor : inactiveColor;
+  const labelAnimStyle = useAnimatedStyle(() => ({
+    opacity: labelOpacity.value,
+  }));
+
+  const iconColor = isSelected ? "#FFFFFF" : inactiveColor;
   const handlePressIn = () => {
-    pressScale.value = withTiming(0.92, { duration: 90, easing: Easing.out(Easing.quad) });
+    pressScale.value = withTiming(0.9, { duration: 90, easing: Easing.out(Easing.quad) });
   };
   const handlePressOut = () => {
     pressScale.value = withSpring(1, { damping: 16, stiffness: 300 });
@@ -61,213 +71,196 @@ function AnimatedTabItem({ tab, isSelected, tabActiveColor, inactiveColor, andro
     onSelectTab(tab.id);
   };
 
-  if (isIOS) {
-    return (
-      <Pressable
-        onPress={handlePress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        style={styles.iosTabItem}
-      >
-        <Animated.View style={iconWrapStyle}>
-          <Ionicons
-            name={isSelected ? (tab.iconActive || tab.icon) : (tab.iconInactive || tab.icon)}
-            size={22}
-            color={iconColor}
-          />
-        </Animated.View>
-        <Text
-          style={[
-            styles.iosTabLabel,
-            { color: iconColor, fontFamily: isSelected ? "DMSans_600SemiBold" : "DMSans_400Regular" },
-          ]}
-        >
-          {tab.label}
-        </Text>
-      </Pressable>
-    );
-  }
-
   return (
     <Pressable
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      android_ripple={{ color: "rgba(255,96,130,0.12)", borderless: true }}
-      style={styles.androidTabItem}
+      android_ripple={{ color: "rgba(124,92,255,0.16)", borderless: true, radius: 28 }}
+      accessibilityRole="tab"
+      accessibilityLabel={tab.label}
+      accessibilityState={{ selected: isSelected }}
+      style={styles.tabItem}
     >
-      <View style={styles.androidIndicator}>
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            styles.androidIndicatorPill,
-            { backgroundColor: androidActiveBg },
-            pillStyle,
-          ]}
-        />
-        <Animated.View style={iconWrapStyle}>
+      <Animated.View style={[styles.tabPillInner, itemScaleStyle]}>
+        <Animated.View style={iconAnimStyle}>
           <Ionicons
             name={isSelected ? (tab.iconActive || tab.icon) : (tab.iconInactive || tab.icon)}
-            size={22}
+            size={isSelected ? 19 : 21}
             color={iconColor}
           />
         </Animated.View>
-      </View>
-      <Text
-        style={[
-          styles.androidTabLabel,
-          {
-            color: iconColor,
-            fontFamily: isSelected ? "DMSans_600SemiBold" : "DMSans_400Regular",
-          },
-        ]}
-      >
-        {tab.label}
-      </Text>
+        {isSelected ? (
+          <Animated.Text style={[styles.activeLabel, labelAnimStyle]} numberOfLines={1}>
+            {tab.label}
+          </Animated.Text>
+        ) : null}
+      </Animated.View>
     </Pressable>
   );
 }
 
-export default function AndroidExpandingTabBar({ tabs, currentTab, onSelectTab }) {
+export default function AndroidExpandingTabBar({ tabs, currentTab, onSelectTab, hideAnim = null }) {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const bottomInset = Math.max(insets.bottom, isIOS ? 10 : 8);
+  const bottomOffset = Math.max(insets.bottom, isIOS ? 12 : 10) + 4;
 
-  const tabActiveColor = theme.tabActive || C.main;
-  const inactiveColor = isDark ? "#9E9AA4" : "#5A5A6E";
-  const borderColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
+  const tabActiveColor = theme.tabActive || (isDark ? "#7C5CFF" : "#5E35B1");
+  const inactiveColor = isDark ? "#9E98B8" : "#6D6782";
+  const dockBg = isDark ? "rgba(20, 18, 34, 0.94)" : "rgba(255, 255, 255, 0.96)";
+  const borderColor = isDark ? "rgba(167, 139, 250, 0.24)" : "rgba(94, 53, 177, 0.12)";
 
-  if (isIOS) {
-    return (
-      <View
-        style={[
-          styles.iosBarContainer,
-          { backgroundColor: isDark ? "rgba(12, 12, 14, 0.88)" : "rgba(255, 255, 255, 0.92)" },
-        ]}
-      >
+  const [rowWidth, setRowWidth] = useState(0);
+  const pointerX = useSharedValue(0);
+  const pointerOpacity = useSharedValue(0);
+
+  const activeIndex = Math.max(0, tabs.findIndex((t) => t.id === currentTab));
+  const tabCount = Math.max(1, tabs.length);
+  const tabWidth = rowWidth > 0 ? (rowWidth - ROW_PADDING_H * 2) / tabCount : 0;
+
+  useEffect(() => {
+    if (tabWidth <= 0) return;
+    const targetX = ROW_PADDING_H + activeIndex * tabWidth;
+    if (pointerOpacity.value === 0) {
+      pointerX.value = targetX;
+      pointerOpacity.value = 1;
+    } else {
+      pointerX.value = withTiming(targetX, {
+        duration: 280,
+        easing: POINTER_EASING,
+      });
+    }
+  }, [activeIndex, tabWidth, pointerX, pointerOpacity]);
+
+  const pointerStyle = useAnimatedStyle(() => ({
+    opacity: pointerOpacity.value,
+    transform: [{ translateX: pointerX.value }],
+  }));
+
+  const rollDistance = 96 + bottomOffset;
+  const animatedContainerStyle = hideAnim
+    ? {
+        transform: [
+          {
+            translateY: hideAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, rollDistance],
+            }),
+          },
+        ],
+        opacity: hideAnim.interpolate({
+          inputRange: [0, 0.88, 1],
+          outputRange: [1, 1, 0],
+        }),
+      }
+    : null;
+
+  return (
+    <RNAnimated.View
+      style={[
+        styles.floatingDock,
+        {
+          bottom: bottomOffset,
+          backgroundColor: dockBg,
+          borderColor,
+          shadowColor: isDark ? "#000000" : "#5E35B1",
+          shadowOpacity: isDark ? 0.44 : 0.14,
+        },
+        animatedContainerStyle,
+      ]}
+    >
+      {isIOS ? (
         <BlurView
           intensity={65}
           tint={isDark ? "dark" : "light"}
           style={StyleSheet.absoluteFill}
         />
-        <View style={[styles.iosInner, { paddingBottom: bottomInset }]}>
-          <View style={[styles.topBorder, { backgroundColor: borderColor }]} />
-          <View style={styles.tabsRow}>
-            {tabs.map((tab) => (
-              <AnimatedTabItem
-                key={tab.id}
-                tab={tab}
-                isSelected={currentTab === tab.id}
-                tabActiveColor={tabActiveColor}
-                inactiveColor={inactiveColor}
-                onSelectTab={onSelectTab}
-              />
-            ))}
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  const androidBg = isDark ? C.surface : C.bg;
-  const androidActiveBg = isDark ? "rgba(255,96,130,0.12)" : "rgba(255,96,130,0.10)";
-
-  return (
-    <View style={[styles.androidBarContainer, { backgroundColor: androidBg, paddingBottom: bottomInset, borderTopColor: borderColor }]}>
-      <View style={styles.androidTabsRow}>
+      ) : null}
+      <View
+        style={styles.tabsRow}
+        onLayout={(e) => {
+          const w = e.nativeEvent?.layout?.width || 0;
+          if (w > 0 && Math.abs(w - rowWidth) > 1) {
+            setRowWidth(w);
+          }
+        }}
+      >
+        {/* Single deterministic sliding pointer pill */}
+        {tabWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.slidingPointer,
+              {
+                width: tabWidth,
+                backgroundColor: tabActiveColor,
+                shadowColor: tabActiveColor,
+              },
+              pointerStyle,
+            ]}
+          />
+        ) : null}
         {tabs.map((tab) => (
           <AnimatedTabItem
             key={tab.id}
             tab={tab}
             isSelected={currentTab === tab.id}
-            tabActiveColor={tabActiveColor}
             inactiveColor={inactiveColor}
-            androidActiveBg={androidActiveBg}
             onSelectTab={onSelectTab}
           />
         ))}
       </View>
-    </View>
+    </RNAnimated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  // ── iOS styles ─────────────────────────────────
-  iosBarContainer: {
+  floatingDock: {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+    left: 20,
+    right: 20,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 1,
     zIndex: 999,
     overflow: "hidden",
-  },
-  iosInner: {
-    paddingTop: 6,
-  },
-  topBorder: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: StyleSheet.hairlineWidth,
+    justifyContent: "center",
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 20,
+    elevation: 10,
   },
   tabsRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 4,
+    paddingHorizontal: ROW_PADDING_H,
+    position: "relative",
   },
-  iosTabItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 6,
-    minHeight: 48,
-  },
-  iosTabLabel: {
-    fontSize: 10,
-    letterSpacing: 0.1,
-    marginTop: 2,
-  },
-
-  // ── Android Material You styles ────────────────
-  androidBarContainer: {
+  slidingPointer: {
     position: "absolute",
     left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 999,
-    elevation: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    top: 2,
+    height: 46,
+    borderRadius: 23,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.32,
+    shadowRadius: 8,
   },
-  androidTabsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 8,
-    paddingTop: 8,
-  },
-  androidTabItem: {
+  tabItem: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 52,
+    height: 50,
+    zIndex: 2,
   },
-  androidIndicator: {
-    paddingHorizontal: 18,
-    paddingVertical: 4,
-    borderRadius: 14,
+  tabPillInner: {
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 2,
-    overflow: "hidden",
+    gap: 2,
   },
-  androidIndicatorPill: {
-    borderRadius: 14,
-  },
-  androidTabLabel: {
-    fontSize: 11,
-    letterSpacing: 0.3,
-    marginTop: 2,
+  activeLabel: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontFamily: "DMSans_700Bold",
+    letterSpacing: 0.1,
   },
 });
