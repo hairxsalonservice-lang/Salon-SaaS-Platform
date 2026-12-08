@@ -109,146 +109,140 @@ export const C = {
   gradientDark: ["#FF6082", "#E54D6D"],
 };
 
-export function applyTheme(isDark) {
+export function applyTheme(isDark, presetColors = null) {
   if (isDark) {
-    // ── DARK MODE (Premium) ──
-    // Deep true-black backgrounds, not grey
-    C.bg = "#0A0A0A";
-    C.bgWarm = "#0A0A0A";
-    C.lifted = "#1A1A1A";
-    C.surface = "#141414";
-    C.card = "#141414";
-    C.cardBg = "#1A1A1A";
-    C.bone = "#1A1A1A";
-    C.light = "#141414";
-    C.lightGrey = "#1A1A1A";
-    C.lightGreyBorder = "#252525";
+    // ── DARK MODE: District Midnight Aura (Soft) ──
+    C.bg = "#0C0B13";
+    C.bgWarm = "#0C0B13";
+    C.lifted = "#1D1B2B";
+    C.surface = "#151421";
+    C.card = "#151421";
+    C.cardBg = "#1D1B2B";
+    C.bone = "#1D1B2B";
+    C.light = "#151421";
+    C.lightGrey = "#1D1B2B";
+    C.lightGreyBorder = "rgba(255, 255, 255, 0.09)";
     C.overlay = "rgba(0, 0, 0, 0.65)";
-    C.shimmer = "#252525";
+    C.shimmer = "#1B1927";
 
-    // Coral shifts slightly brighter on dark
-    C.main = "#FF7A9A";
-    C.primary = "#FF7A9A";
-    C.brand = "#FF7A9A";
-    C.accent = "#FF7A9A";
-    C.price = "#FF7A9A";
-    C.button = "#FF7A9A";
-    C.highlight = "#FF7A9A";
-    C.crimson = "#FF7A9A";
-    C.gold = "#FF7A9A";
-    C.goldDark = "#FF6082";
-    C.goldLight = "#FFA0B8";
-    C.goldTint = "rgba(255, 122, 154, 0.16)";
-    C.goldTintStrong = "rgba(255, 122, 154, 0.25)";
-    C.crimsonTint = "rgba(255, 122, 154, 0.14)";
-    C.crimsonTintStrong = "rgba(255, 122, 154, 0.22)";
+    C.main = presetColors?.primary || "#7C5CFF";
+    C.primary = presetColors?.primary || "#7C5CFF";
+    C.brand = presetColors?.primary || "#7C5CFF";
+    C.accent = presetColors?.primary || "#7C5CFF";
+    C.price = presetColors?.primaryActive || "#957BFF";
+    C.button = presetColors?.primary || "#7C5CFF";
+    C.highlight = presetColors?.primaryActive || "#957BFF";
+    C.crimson = presetColors?.primary || "#7C5CFF";
+    C.gold = presetColors?.gold || "#F5C451";
+    C.goldDark = "#E09F1F";
+    C.goldLight = "#F8D57E";
+    C.goldTint = "rgba(245, 196, 81, 0.15)";
+    C.goldTintStrong = "rgba(245, 196, 81, 0.25)";
+    C.crimsonTint = "rgba(124, 92, 255, 0.14)";
+    C.crimsonTintStrong = "rgba(124, 92, 255, 0.24)";
 
-    // Text: high contrast on deep black
-    C.ink = "#F0EDF0";
-    C.dark = "#F0EDF0";
-    C.charcoal = "#F0EDF0";
-    C.text = "#F0EDF0";
-    C.textPrimary = "#F0EDF0";
-    C.textSecondary = "#B8B4BC";
-    C.body = "#B8B4BC";
-    C.textMuted = "#7A7680";
-    C.dustTaupe = "#7A7680";
-    C.muted = "#7A7680";
-    C.mutedSoft = "#4A4652";
+    C.ink = "#FFFFFF";
+    C.dark = "#FFFFFF";
+    C.charcoal = "#FFFFFF";
+    C.text = "#FFFFFF";
+    C.textPrimary = "#FFFFFF";
+    C.textSecondary = "#D8D4E6";
+    C.body = "#D8D4E6";
+    C.textMuted = "#9D99AD";
+    C.dustTaupe = "#9D99AD";
+    C.muted = "#9D99AD";
+    C.mutedSoft = "#635E75";
 
-    // Borders: subtle on dark
-    C.border = "#252525";
-    C.borderLight = "#1A1A1A";
-    C.borderDark = "#353535";
-    C.divider = "#252525";
+    C.border = "rgba(255, 255, 255, 0.09)";
+    C.borderLight = "rgba(255, 255, 255, 0.05)";
+    C.borderDark = "rgba(255, 255, 255, 0.16)";
+    C.divider = "rgba(255, 255, 255, 0.09)";
 
-    // Semantic — brighter for dark bg
     C.error = "#FF6B6B";
     C.errorText = "#FF6B6B";
     C.errorBg = "rgba(255, 107, 107, 0.12)";
 
-    C.success = "#66BB6A";
-    C.successText = "#66BB6A";
-    C.successBg = "rgba(102, 187, 106, 0.12)";
+    C.success = "#4ADE80";
+    C.successText = "#4ADE80";
+    C.successBg = "rgba(74, 222, 128, 0.12)";
 
-    C.info = "#FF7A9A";
-    C.infoBg = "rgba(255, 122, 154, 0.14)";
+    C.info = "#8E73FF";
+    C.infoBg = "rgba(124, 92, 255, 0.15)";
 
-    C.warning = "#FFB74D";
-    C.warningBg = "rgba(255, 183, 77, 0.12)";
+    C.warning = "#F5C451";
+    C.warningBg = "rgba(245, 196, 81, 0.14)";
 
-    // UI
-    C.thinking = "rgba(255, 122, 154, 0.16)";
-    C.tabActive = "#FF7A9A";
-    C.tabActiveTint = "rgba(255, 122, 154, 0.15)";
-    C.tabCenterBtn = "#FF7A9A";
-    C.grep = "#1A1A1A";
-    C.read = "#1A1A1A";
-    C.edit = "#1A1A1A";
-    C.done = "#FF7A9A";
+    C.thinking = "rgba(124, 92, 255, 0.16)";
+    C.tabActive = presetColors?.primaryActive || "#8E73FF";
+    C.tabActiveTint = presetColors?.tintStrong || "rgba(124, 92, 255, 0.16)";
+    C.tabCenterBtn = presetColors?.primary || "#7C5CFF";
+    C.grep = "#1B1927";
+    C.read = "#1B1927";
+    C.edit = "#1B1927";
+    C.done = presetColors?.primary || "#7C5CFF";
 
-    C.heart = "#FF7A9A";
-    C.verified = "#FF7A9A";
-    C.blur = "rgba(10, 10, 10, 0.88)";
+    C.heart = presetColors?.primary || "#7C5CFF";
+    C.verified = presetColors?.primary || "#7C5CFF";
+    C.blur = "rgba(13, 12, 20, 0.88)";
 
-    C.gradient = ["#FF7A9A", "#FF6082"];
-    C.gradientDark = ["#FF6082", "#CC4D68"];
+    C.gradient = [presetColors?.primary || "#7C5CFF", presetColors?.primaryActive || "#957BFF"];
+    C.gradientDark = ["#26184A", "#09080E"];
   } else {
-    // ── LIGHT MODE (Clean) ──
-    C.bg = "#FFFFFF";
-    C.bgWarm = "#FFFFFF";
-    C.lifted = "#F5F3F4";
+    // ── LIGHT MODE: District Lavender Dusk (Soft) ──
+    C.bg = "#F8F7FB";
+    C.bgWarm = "#F8F7FB";
+    C.lifted = "#F1EEF8";
     C.surface = "#FFFFFF";
     C.card = "#FFFFFF";
     C.cardBg = "#FFFFFF";
-    C.bone = "#F5F3F4";
+    C.bone = "#F1EEF8";
     C.light = "#FFFFFF";
-    C.lightGrey = "#F5F3F4";
-    C.lightGreyBorder = "#E8E0E2";
-    C.overlay = "rgba(0, 0, 0, 0.45)";
-    C.shimmer = "#E8E6E4";
+    C.lightGrey = "#F3F1F8";
+    C.lightGreyBorder = "#ECE9F2";
+    C.overlay = "rgba(20, 17, 29, 0.45)";
+    C.shimmer = "#ECE9F2";
 
-    C.main = "#FF6082";
-    C.primary = "#FF6082";
-    C.brand = "#FF6082";
-    C.accent = "#FF6082";
-    C.price = "#FF6082";
-    C.button = "#FF6082";
-    C.highlight = "#FF6082";
-    C.crimson = "#FF6082";
-    C.gold = "#FF6082";
-    C.goldDark = "#E54D6D";
-    C.goldLight = "#FF8CA5";
-    C.goldTint = "rgba(255, 96, 130, 0.10)";
-    C.goldTintStrong = "rgba(255, 96, 130, 0.18)";
-    C.crimsonTint = "rgba(255, 96, 130, 0.10)";
-    C.crimsonTintStrong = "rgba(255, 96, 130, 0.18)";
+    C.main = presetColors?.primary || "#5E35B1";
+    C.primary = presetColors?.primary || "#5E35B1";
+    C.brand = presetColors?.primary || "#5E35B1";
+    C.accent = presetColors?.primaryActive || "#7C5CFF";
+    C.price = presetColors?.primary || "#5E35B1";
+    C.button = presetColors?.primary || "#5E35B1";
+    C.highlight = presetColors?.primaryActive || "#7C5CFF";
+    C.crimson = presetColors?.primary || "#5E35B1";
+    C.gold = presetColors?.gold || "#E09F1F";
+    C.goldDark = "#B87D0B";
+    C.goldLight = "#F5C451";
+    C.goldTint = "rgba(224, 159, 31, 0.12)";
+    C.goldTintStrong = "rgba(224, 159, 31, 0.22)";
+    C.crimsonTint = "rgba(94, 53, 177, 0.10)";
+    C.crimsonTintStrong = "rgba(94, 53, 177, 0.18)";
 
-    C.ink = "#1A1A2E";
-    C.dark = "#1A1A2E";
-    C.charcoal = "#1A1A2E";
-    C.text = "#1A1A2E";
-    C.textPrimary = "#1A1A2E";
-    C.textSecondary = "#3D3D52";
-    C.body = "#3D3D52";
-    C.textMuted = "#8A8A9A";
-    C.dustTaupe = "#8A8A9A";
-    C.muted = "#8A8A9A";
-    C.mutedSoft = "#8A8A9A";
+    C.ink = "#14111D";
+    C.dark = "#14111D";
+    C.charcoal = "#14111D";
+    C.text = "#14111D";
+    C.textPrimary = "#14111D";
+    C.textSecondary = "#3C374B";
+    C.body = "#3C374B";
+    C.textMuted = "#6D687A";
+    C.dustTaupe = "#6D687A";
+    C.muted = "#6D687A";
+    C.mutedSoft = "#9B96A8";
 
-    C.border = "#E8E0E2";
-    C.borderLight = "#F5F3F4";
-    C.borderDark = "#D0C8CA";
-    C.divider = "#E8E0E2";
+    C.border = "#ECE9F2";
+    C.borderLight = "#F3F1F8";
+    C.borderDark = "#DCD6EA";
+    C.divider = "#ECE9F2";
 
-    C.thinking = "rgba(255, 96, 130, 0.12)";
-    C.tabActive = "#FF6082";
-    C.tabActiveTint = "rgba(255, 96, 130, 0.10)";
-    C.tabCenterBtn = "#FF6082";
-    C.grep = "#F5F3F4";
-    C.read = "#F5F3F4";
-    C.edit = "#F5F3F4";
-    C.done = "#FF6082";
+    C.thinking = "rgba(94, 53, 177, 0.12)";
+    C.tabActive = "#5E35B1";
+    C.tabActiveTint = "rgba(94, 53, 177, 0.10)";
+    C.tabCenterBtn = "#5E35B1";
+    C.grep = "#F3F1F8";
+    C.read = "#F3F1F8";
+    C.edit = "#F3F1F8";
+    C.done = "#5E35B1";
 
     C.error = "#D32F2F";
     C.errorText = "#D32F2F";
@@ -258,18 +252,18 @@ export function applyTheme(isDark) {
     C.successText = "#2E7D32";
     C.successBg = "rgba(46, 125, 50, 0.08)";
 
-    C.info = "#FF6082";
-    C.infoBg = "rgba(255, 96, 130, 0.12)";
+    C.info = "#5E35B1";
+    C.infoBg = "rgba(94, 53, 177, 0.12)";
 
-    C.warning = "#E65100";
-    C.warningBg = "rgba(230, 81, 0, 0.08)";
+    C.warning = "#E09F1F";
+    C.warningBg = "rgba(224, 159, 31, 0.10)";
 
-    C.heart = "#FF6082";
-    C.verified = "#FF6082";
-    C.blur = "rgba(255, 255, 255, 0.85)";
+    C.heart = "#5E35B1";
+    C.verified = "#5E35B1";
+    C.blur = "rgba(250, 250, 252, 0.88)";
 
-    C.gradient = ["#FF6082", "#FF8CA5"];
-    C.gradientDark = ["#FF6082", "#E54D6D"];
+    C.gradient = ["#5E35B1", "#7C5CFF"];
+    C.gradientDark = ["#5E35B1", "#4527A0"];
   }
 
   if (TYPO) {

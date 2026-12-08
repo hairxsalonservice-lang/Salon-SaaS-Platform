@@ -36,6 +36,7 @@ import SavedSalonsScreen from "../screen/SavedSalonsScreen";
 import BannerDetailScreen from "../screen/BannerDetailScreen";
 import LegalScreen from "../screen/LegalScreen";
 import AboutScreen from "../screen/AboutScreen";
+import AppearanceScreen from "../screen/AppearanceScreen";
 import ShopScreen from "../screen/ShopScreen";
 import MapScreen from "../screen/MapScreen";
 import OnboardingScreen from "../screen/OnboardingScreen";
@@ -46,6 +47,10 @@ import AndroidExpandingTabBar from "../components/AndroidExpandingTabBar";
 import { FavoritesProvider } from "../context/FavoritesContext";
 import { storage } from "../services/storage";
 import { notificationService } from "../services/notificationService";
+import {
+  buildBookingParamsFromNotificationData,
+  isBookingReminder,
+} from "../services/notificationNavigation";
 
 LogBox.ignoreLogs([
   "setLayoutAnimationEnabledExperimental",
@@ -185,25 +190,57 @@ export default function AppNavigator() {
     checkOnboarding();
   }, []);
 
-  // Tapping an appointment push → open the Bookings tab
+  // Tapping a push → open the related screen. Booking reminders reopen the
+  // booking screen on the slot that was being held.
+  const pendingNotificationRef = useRef(null);
+
+  const handleNotificationData = useCallback((data) => {
+    if (!data) return;
+
+    if (isBookingReminder(data)) {
+      const params = buildBookingParamsFromNotificationData(data);
+      if (!params) return;
+      if (!navigationRef.isReady()) {
+        pendingNotificationRef.current = data;
+        return;
+      }
+      navigationRef.navigate("Booking", params);
+      return;
+    }
+
+    if (data?.type === "appointment.status" || data?.appointmentId) {
+      setCurrentTab("Bookings");
+      if (navigationRef.isReady()) {
+        navigationRef.navigate("MainTabs");
+      }
+    }
+  }, []);
+
   useEffect(() => {
     notificationService.initAndroidChannel();
-    const unsubscribe = notificationService.onNotificationTap((data) => {
-      if (data?.type === "appointment.status" || data?.appointmentId) {
-        setCurrentTab("Bookings");
-        if (navigationRef.isReady()) {
-          navigationRef.navigate("MainTabs");
-        }
-      }
+    let cancelled = false;
+    const unsubscribe = notificationService.onNotificationTap(handleNotificationData);
+
+    notificationService.getInitialNotificationData().then((data) => {
+      if (!cancelled && data) handleNotificationData(data);
     });
+
     return () => {
+      cancelled = true;
       if (typeof unsubscribe === "function") {
         try {
           unsubscribe();
         } catch (e) { }
       }
     };
-  }, []);
+  }, [handleNotificationData]);
+
+  const handleNavigationReady = useCallback(() => {
+    const pending = pendingNotificationRef.current;
+    if (!pending) return;
+    pendingNotificationRef.current = null;
+    handleNotificationData(pending);
+  }, [handleNotificationData]);
 
   // Slide the screen content whenever the active tab changes
   useEffect(() => {
@@ -229,30 +266,89 @@ export default function AppNavigator() {
     }).start();
   }, [currentTab, tabRowWidth]);
 
-  const handleScroll = useCallback((event) => {
-    if (Platform.OS !== "ios") return;
-    const y = event.nativeEvent?.contentOffset?.y || 0;
-    const diff = y - lastY.current;
+  const tabBarHiddenRef = useRef(false);
+  const scrollAnchorY = useRef(0);
+  const scrollDirRef = useRef(0);
+  const scrollIdleTimerRef = useRef(null);
 
-    if (y > 50 && diff > 12) {
-      Animated.spring(squeezeAnim, {
-        toValue: 1,
-        friction: 12,
-        tension: 140,
-        useNativeDriver: true,
-      }).start();
-    } else if (diff < -12 || y <= 20) {
-      Animated.spring(squeezeAnim, {
-        toValue: 0,
-        friction: 12,
-        tension: 140,
-        useNativeDriver: true,
-      }).start();
+  const clearIdleRevealTimer = useCallback(() => {
+    if (scrollIdleTimerRef.current) {
+      clearTimeout(scrollIdleTimerRef.current);
+      scrollIdleTimerRef.current = null;
     }
-    lastY.current = y;
+  }, []);
+
+  const showTabBar = useCallback(() => {
+    clearIdleRevealTimer();
+    if (!tabBarHiddenRef.current) return;
+    tabBarHiddenRef.current = false;
+    Animated.timing(squeezeAnim, {
+      toValue: 0,
+      duration: 460,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      useNativeDriver: true,
+    }).start();
+  }, [clearIdleRevealTimer, squeezeAnim]);
+
+  const hideTabBar = useCallback(() => {
+    if (tabBarHiddenRef.current) return;
+    tabBarHiddenRef.current = true;
+    Animated.timing(squeezeAnim, {
+      toValue: 1,
+      duration: 480,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      useNativeDriver: true,
+    }).start();
   }, [squeezeAnim]);
 
+  useEffect(() => {
+    return () => clearIdleRevealTimer();
+  }, [clearIdleRevealTimer]);
+
+  const handleScroll = useCallback((event) => {
+    const y = Math.max(0, event.nativeEvent?.contentOffset?.y || 0);
+    const step = y - lastY.current;
+    lastY.current = y;
+
+    clearIdleRevealTimer();
+
+    if (y <= 16) {
+      scrollAnchorY.current = y;
+      scrollDirRef.current = 0;
+      showTabBar();
+      return;
+    }
+
+    // Reset anchor when scroll direction reverses so gentle drags feel responsive
+    if (step > 0 && scrollDirRef.current <= 0) {
+      scrollDirRef.current = 1;
+      scrollAnchorY.current = y;
+    } else if (step < 0 && scrollDirRef.current >= 0) {
+      scrollDirRef.current = -1;
+      scrollAnchorY.current = y;
+    }
+
+    const travel = y - scrollAnchorY.current;
+
+    if (y > 40 && travel > 18) {
+      hideTabBar();
+    } else if (travel < -14) {
+      showTabBar();
+    }
+
+    // If the user stops scrolling for more than 1000ms, smoothly show the bottom bar again
+    if (tabBarHiddenRef.current) {
+      scrollIdleTimerRef.current = setTimeout(() => {
+        showTabBar();
+      }, 1000);
+    }
+  }, [clearIdleRevealTimer, hideTabBar, showTabBar]);
+
   const navigate = useCallback((screenName, params = {}) => {
+    clearIdleRevealTimer();
+    tabBarHiddenRef.current = false;
+    scrollDirRef.current = 0;
+    scrollAnchorY.current = 0;
     squeezeAnim.setValue(0);
     const targetTab = screenName;
     if (TAB_ORDER.includes(screenName) || screenName === "MainTabs") {
@@ -323,9 +419,10 @@ export default function AppNavigator() {
         tabs={TABS}
         currentTab={currentTab}
         onSelectTab={(tabId) => navigate(tabId)}
+        hideAnim={squeezeAnim}
       />
     );
-  }, [hasOnboarded, showSplash, currentTab, navigate]);
+  }, [hasOnboarded, showSplash, currentTab, navigate, squeezeAnim]);
 
   const renderMainTabs = useCallback(
     () => (
@@ -355,7 +452,7 @@ export default function AppNavigator() {
     <FavoritesProvider>
       <View style={[styles.container, { backgroundColor: theme.canvas }]}>
         <StatusBar barStyle={theme.statusBar} backgroundColor={theme.canvas} />
-        <NavigationContainer ref={navigationRef} linking={linking}>
+        <NavigationContainer ref={navigationRef} linking={linking} onReady={handleNavigationReady}>
           <Stack.Navigator
             initialRouteName={initialRouteName}
             screenOptions={{
@@ -367,7 +464,7 @@ export default function AppNavigator() {
               contentStyle: { backgroundColor: theme.canvas },
             }}
           >
-            <Stack.Screen name="MainTabs" component={renderMainTabs} />
+            <Stack.Screen name="MainTabs">{renderMainTabs}</Stack.Screen>
             <Stack.Screen name="Explore">
               {({ route }) => (
                 <ExploreScreen
@@ -388,9 +485,13 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
             <Stack.Screen name="Onboarding">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <OnboardingScreen
                   onFinish={async () => {
+                    if (route.params?.fromProfile) {
+                      goBack();
+                      return;
+                    }
                     setHasOnboarded(true);
                     await storage.setItem("@salon_app_has_onboarded", "true");
                     setCurrentTab("Home");
@@ -422,6 +523,10 @@ export default function AppNavigator() {
                   branch={route.params?.branch}
                   service={route.params?.service}
                   selectedServices={route.params?.selectedServices}
+                  initialSlot={route.params?.initialSlot}
+                  initialDate={route.params?.initialDate}
+                  initialStaff={route.params?.initialStaff}
+                  trackIntentOnMount={route.params?.trackIntentOnMount}
                   goBack={goBack}
                   navigate={navigate}
                 />
@@ -491,6 +596,9 @@ export default function AppNavigator() {
             </Stack.Screen>
             <Stack.Screen name="About">
               {() => <AboutScreen goBack={goBack} navigate={navigate} />}
+            </Stack.Screen>
+            <Stack.Screen name="Appearance">
+              {() => <AppearanceScreen goBack={goBack} />}
             </Stack.Screen>
             <Stack.Screen name="InviteFriends">
               {() => <InviteFriendsScreen goBack={goBack} navigate={navigate} />}
