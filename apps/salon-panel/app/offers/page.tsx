@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import apiClient from "@/lib/api-client";
 import { useBranch } from "@/hooks/useBranch";
+import ProtectedRoute from "@/components/ProtectedRoute";
 
 type OfferType = "percentage" | "fixed";
 type OfferTab = "Active" | "Upcoming" | "Expired";
@@ -409,7 +410,8 @@ export default function OffersPage() {
   };
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <ProtectedRoute page="offers">
+      <div className="p-6 max-w-6xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#1d1d1f]">My Offers</h1>
@@ -1046,5 +1048,6 @@ export default function OffersPage() {
         </div>
       )}
     </div>
+    </ProtectedRoute>
   );
 }

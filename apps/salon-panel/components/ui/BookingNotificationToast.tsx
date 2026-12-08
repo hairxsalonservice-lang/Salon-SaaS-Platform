@@ -41,7 +41,9 @@ export default function BookingNotificationToast() {
   };
 
   const handleNewBookingEvent = useCallback((data: any) => {
-    console.log("⚡ [REALTIME TOAST] New appointment received via socket:", data);
+    if (process.env.NODE_ENV !== "production") {
+      console.log("⚡ [REALTIME TOAST] New appointment received via socket:", data);
+    }
     invalidateCache("bookings_");
 
     const appt = data?.appointment || data;

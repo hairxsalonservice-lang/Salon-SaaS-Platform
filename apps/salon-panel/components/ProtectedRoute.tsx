@@ -46,12 +46,25 @@ export default function ProtectedRoute({
     }
   }, [user, isLoading, router, page, allowedRoles]);
 
+  const hasSession =
+    typeof window !== "undefined" &&
+    Boolean(tokenStorage.getAccessToken() || tokenStorage.getRefreshToken());
+  const role = user?.role as UserRole | undefined;
+  const isAuthorized =
+    Boolean(hasSession && user && role) &&
+    (!page || canAccess(role as UserRole, page)) &&
+    (!allowedRoles || allowedRoles.includes(role as UserRole));
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <p className="text-ash text-sm">Loading...</p>
       </div>
     );
+  }
+
+  if (!isAuthorized) {
+    return null;
   }
 
   return <>{children}</>;

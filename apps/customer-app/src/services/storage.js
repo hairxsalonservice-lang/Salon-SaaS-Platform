@@ -84,18 +84,21 @@ export const storage = {
     }
 
     const secKey = toSecureKey(key);
-    const isSensitive = key === "@salon_app_token" || key === "@salon_app_refresh_token";
+    const isSensitive =
+      key === "@salon_app_token" ||
+      key === "@salon_app_refresh_token" ||
+      key === "@salon_app_user";
 
-    // 2. For sensitive auth tokens on native, write exclusively to hardware-backed SecureStore
+    // 2. For sensitive auth tokens & user PII on native, write exclusively to hardware-backed SecureStore (fail closed)
     if (isSensitive && secKey && strVal.length < SECURE_STORE_MAX_BYTES) {
       try {
         await SecureStore.setItemAsync(secKey, strVal);
         // Remove any legacy plaintext copy from AsyncStorage
         AsyncStorage.removeItem(key).catch(() => {});
-        return;
       } catch (e) {
-        // Fall through to AsyncStorage only if SecureStore is unavailable
+        // Fail closed: do not fall back to plaintext AsyncStorage for sensitive data
       }
+      return;
     }
 
     // 3. AsyncStorage (Standard cross-platform persistence, handles non-sensitive keys)
