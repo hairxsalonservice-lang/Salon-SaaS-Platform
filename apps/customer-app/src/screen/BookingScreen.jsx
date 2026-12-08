@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Platform, StatusBar, TextInput, Share } from 'react-native';
 import { Image } from 'expo-image';
 import * as Print from 'expo-print';
@@ -17,10 +17,27 @@ import { paiseToINR, toLocalDateStr } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import VerifyEmailModal from '../components/VerifyEmailModal';
+import DistrictAmbientAura from '../components/DistrictAmbientAura';
+import MustacheLoader from '../components/MustacheLoader';
 
-export default function BookingScreen({ salon, branch, service, selectedServices, goBack, navigate }) {
+export default function BookingScreen({
+  salon,
+  branch,
+  service,
+  selectedServices,
+  initialSlot,
+  initialDate,
+  initialStaff,
+  trackIntentOnMount = false,
+  goBack,
+  navigate,
+}) {
   const { isAuthenticated, user } = useAuth();
-  const { isDark } = useTheme();
+  const { theme, isDark } = useTheme();
+  const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const gold = theme?.gold || "#F5C451";
+  const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#151226");
+  const mutedColor = theme?.muted || (isDark ? "#9E98B8" : "#6D6782");
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const insets = useSafeAreaInsets();
   const isAndroid = Platform.OS === 'android';
@@ -34,9 +51,11 @@ export default function BookingScreen({ salon, branch, service, selectedServices
   const totalDurationMinutes = allServices.reduce((sum, s) => sum + (s.durationMinutes || s.duration || 30), 0);
 
   const [step, setStep] = useState(1);
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [selectedDate, setSelectedDate] = useState(initialDate || todayStr);
   const [slots, setSlots] = useState([]);
-  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [selectedSlot, setSelectedSlot] = useState(initialSlot || null);
+  const initialSlotRef = useRef(initialSlot || null);
+  const initialDateRef = useRef(initialDate || null);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(false);
@@ -49,7 +68,7 @@ export default function BookingScreen({ salon, branch, service, selectedServices
   const [promoError, setPromoError] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
   const [staffList, setStaffList] = useState([]);
-  const [selectedStaff, setSelectedStaff] = useState(null);
+  const [selectedStaff, setSelectedStaff] = useState(initialStaff || null);
 
   const discountAmount = promoApplied ? promoApplied.discount : 0;
   const finalTotal = Math.max(0, rawTotalPrice - discountAmount);
@@ -93,6 +112,47 @@ export default function BookingScreen({ salon, branch, service, selectedServices
     };
   }, [salon?._id, salon?.id, rawTotalPrice]);
 
+  // A guest who picked a slot is sent through login and comes back with the
+  // slot in route params. Only then do we start tracking the abandoned booking.
+  useEffect(() => {
+    if (!trackIntentOnMount || !isAuthenticated) return;
+    const slotId = initialSlot?._id || initialSlot?.id;
+    const serviceIds = allServices.map((s) => s._id || s.id).filter(Boolean);
+    if (!slotId || serviceIds.length === 0) return;
+    appointmentService
+      .saveBookingIntent({ slotId, serviceIds })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackIntentOnMount, isAuthenticated]);
+
+  // Tapping a reminder while the Booking screen is already open updates the
+  // route params without remounting, so sync the restored slot explicitly.
+  useEffect(() => {
+    if (!initialSlot) return;
+    initialSlotRef.current = initialSlot;
+    initialDateRef.current = initialDate || todayStr;
+    setSelectedDate(initialDate || todayStr);
+    setSelectedStaff(initialStaff || null);
+    setSelectedSlot(initialSlot);
+    setSlots((prev) => {
+      const id = initialSlot._id || initialSlot.id;
+      const exists = prev.some(
+        (slot) =>
+          (slot._id || slot.id) === id ||
+          (initialSlot.startTime && slot.startTime === initialSlot.startTime)
+      );
+      if (exists) return prev;
+      return [
+        ...prev,
+        { ...initialSlot, status: initialSlot.status || 'AVAILABLE' },
+      ].sort((a, b) =>
+        String(a.startTime || '').localeCompare(String(b.startTime || ''))
+      );
+    });
+    setStep(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSlot, initialDate, initialStaff]);
+
   const handleApplyPromo = async () => {
     const code = promoCode.trim().toUpperCase();
     if (!code) return;
@@ -100,17 +160,23 @@ export default function BookingScreen({ salon, branch, service, selectedServices
     setPromoLoading(true);
     try {
       const salonId = salon?._id || salon?.id || null;
+      const serviceIds = (selectedServicesList || []).map((s) => String(s._id || s.id)).filter(Boolean);
       const res = await browseService.validateOffer({
         promoCode: code,
         salonId,
         totalAmount: rawTotalPrice,
+        serviceIds,
       });
       const data = res?.data;
       if (data && data.discountAmount > 0) {
+        const discountLabel =
+          data.offerType === 'fixed'
+            ? `₹${data.discountValue} off (${data.title})`
+            : `${data.discountPercentage}% off (${data.title})`;
         setPromoApplied({
           code: data.promoCode || code,
           discount: data.discountAmount,
-          label: `${data.discountPercentage}% off (${data.title})`,
+          label: discountLabel,
           details: data.details || '',
           bannerId: data.bannerId,
         });
@@ -134,13 +200,53 @@ export default function BookingScreen({ salon, branch, service, selectedServices
   };
 
   const handleSelectOffer = (offer) => {
-    const pct = Math.min(90, Number(offer.discountPercentage) || 0);
-    if (pct <= 0) return;
-    const disc = Math.round((rawTotalPrice * pct) / 100);
+    const serviceIds = (selectedServicesList || []).map((s) => String(s._id || s.id)).filter(Boolean);
+    const applicableIds = Array.isArray(offer.applicableServiceIds)
+      ? offer.applicableServiceIds.map((id) => String(id))
+      : [];
+    if (applicableIds.length > 0 && serviceIds.length > 0) {
+      const matches = serviceIds.some((id) => applicableIds.includes(id));
+      if (!matches) {
+        setPromoError('This offer is not applicable to your selected services');
+        return;
+      }
+    }
+
+    const minBillInr = Number(offer.minBill) || 0;
+    if (minBillInr > 0 && rawTotalPrice < Math.round(minBillInr * 100)) {
+      setPromoError(`Minimum bill of ₹${minBillInr} is required for this offer`);
+      return;
+    }
+
+    const offerType = offer.offerType === 'fixed' ? 'fixed' : 'percentage';
+    const rawVal =
+      offer.discountValue !== undefined && offer.discountValue !== null
+        ? Number(offer.discountValue)
+        : Number(offer.discountPercentage) || 0;
+
+    let disc = 0;
+    if (offerType === 'fixed') {
+      disc = Math.min(rawTotalPrice, Math.round(rawVal * 100));
+    } else {
+      const pct = Math.max(0, Math.min(100, rawVal));
+      disc = Math.round((rawTotalPrice * pct) / 100);
+      const maxDiscInr = Number(offer.maxDiscount);
+      if (Number.isFinite(maxDiscInr) && maxDiscInr > 0) {
+        disc = Math.min(disc, Math.round(maxDiscInr * 100));
+      }
+      disc = Math.min(rawTotalPrice, disc);
+    }
+    if (disc <= 0) return;
+
+    const label =
+      offerType === 'fixed'
+        ? `₹${rawVal} off (${offer.title})`
+        : `${rawVal}% off (${offer.title})`;
+
     setPromoApplied({
       code: offer.promoCode || 'SALON OFFER',
       discount: disc,
-      label: `${pct}% off (${offer.title})`,
+      label,
       details: offer.details || '',
       bannerId: offer._id,
       isAuto: !offer.promoCode,
@@ -163,7 +269,10 @@ export default function BookingScreen({ salon, branch, service, selectedServices
     let cancelled = false;
     const fetchSlots = async () => {
       setLoadingSlots(true);
-      setSelectedSlot(null);
+      const restoringInitialSlot =
+        Boolean(initialSlotRef.current) &&
+        selectedDate === (initialDateRef.current || selectedDate);
+      if (!restoringInitialSlot) setSelectedSlot(null);
       setErrorMessage(null);
       try {
         const branchId = branch._id || branch.id || branch;
@@ -204,7 +313,36 @@ export default function BookingScreen({ salon, branch, service, selectedServices
           if (isNaN(h)) return true;
           return (h * 60 + (m || 0)) > currentMinutes;
         });
-        setSlots(filteredSlots);
+
+        // The availability endpoint hides slots held by this customer, so put
+        // the reminder slot back into the list and keep it selected.
+        let nextSlots = filteredSlots;
+        const pendingInitial = initialSlotRef.current;
+        if (
+          pendingInitial &&
+          selectedDate === (initialDateRef.current || selectedDate)
+        ) {
+          const pendingId = pendingInitial._id || pendingInitial.id;
+          const alreadyPresent = nextSlots.some(
+            (slot) =>
+              (slot._id || slot.id) === pendingId ||
+              (pendingInitial.startTime &&
+                slot.startTime === pendingInitial.startTime)
+          );
+          if (!alreadyPresent) {
+            nextSlots = [
+              ...nextSlots,
+              { ...pendingInitial, status: pendingInitial.status || 'AVAILABLE' },
+            ];
+          }
+          nextSlots = [...nextSlots].sort((a, b) =>
+            String(a.startTime || '').localeCompare(String(b.startTime || ''))
+          );
+          setSelectedSlot(pendingInitial);
+          initialSlotRef.current = null;
+        }
+
+        setSlots(nextSlots);
       } catch (err) {
         if (!cancelled) setSlots([]);
       } finally {
@@ -215,12 +353,47 @@ export default function BookingScreen({ salon, branch, service, selectedServices
     return () => { cancelled = true; };
   }, [branch, selectedDate, selectedStaff]);
 
+  const handleSelectSlot = (slot) => {
+    setSelectedSlot(slot);
+    if (!isAuthenticated || !slot) return;
+    const slotId = slot._id || slot.id;
+    const serviceIds = allServices.map((s) => s._id || s.id).filter(Boolean);
+    if (!slotId || serviceIds.length === 0) return;
+    appointmentService
+      .saveBookingIntent({ slotId, serviceIds })
+      .catch(() => {});
+  };
+
+  const handleSelectDate = (date) => {
+    if (!date || date === selectedDate) return;
+    setSelectedDate(date);
+    if (isAuthenticated) {
+      appointmentService.clearBookingIntent().catch(() => {});
+    }
+  };
+
   const handleConfirmBooking = async () => {
     setErrorMessage(null);
     if (!isAuthenticated) {
       if (navigate) {
-        navigate('Login', { redirectTo: 'Booking', redirectData: { salon, branch, service, selectedServices: allServices } });
+        navigate('Login', {
+          redirectTo: 'Booking',
+          redirectData: {
+            salon,
+            branch,
+            service,
+            selectedServices: allServices,
+            initialSlot: selectedSlot,
+            initialDate: selectedDate,
+            initialStaff: selectedStaff,
+            trackIntentOnMount: true,
+          },
+        });
       }
+      return;
+    }
+    if (!selectedSlot) {
+      setErrorMessage('Please select a time slot');
       return;
     }
     const isVerified = Boolean(user?.isEmailVerified || user?.email_verified);
@@ -257,13 +430,19 @@ export default function BookingScreen({ salon, branch, service, selectedServices
     }
   };
 
-  const styles = React.useMemo(() => getStyles(isDark), [isDark]);
+  const styles = React.useMemo(() => getStyles(theme, isDark), [theme, isDark]);
 
 
 
   const primarySvc = allServices[0] || {};
-  const branchName = branch?.name || salon?.name || "Royal Cut Luxury Salon & Spa";
-  const branchAddress = branch?.address?.city || branch?.address?.street || "Brahmapur Main Road";
+  const branchName = salon?.name || branch?.name || "Royal Cut Luxury Salon & Spa";
+  const branchAddress =
+    (branch?.name && salon?.name && branch.name !== salon.name
+      ? `${branch.name}${branch?.address?.city ? `, ${branch.address.city}` : ""}`
+      : null) ||
+    branch?.address?.city ||
+    branch?.address?.street ||
+    "Brahmapur Main Road";
   const rawRating =
     typeof salon?.rating === "number" || typeof salon?.rating === "string"
       ? salon.rating
@@ -302,7 +481,7 @@ export default function BookingScreen({ salon, branch, service, selectedServices
       ? (reviewCount / 1000).toFixed(1).replace(/\.0$/, "") + "k"
       : reviewCount;
 
-  const rating = ratingStr;
+  const rating = reviewCount === 0 ? "New" : ratingStr;
   const distance = branch?.distance ? ` • ${branch.distance} km` : salon?.distance ? ` • ${salon.distance} km` : " • 1.2 km";
 
   const formattedDate = new Date(selectedDate).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -494,80 +673,107 @@ export default function BookingScreen({ salon, branch, service, selectedServices
 
   return (
     <View style={styles.container}>
+      <DistrictAmbientAura isDark={isDark} height={420} variant="booking" />
       <ErrorCardModal visible={!!errorMessage} title="Booking Notice" message={errorMessage} onClose={() => setErrorMessage(null)} />
       <ConflictModal visible={conflictModalVisible} conflictData={conflictData} onClose={() => setConflictModalVisible(false)} onViewAppointments={() => { setConflictModalVisible(false); if (navigate) navigate('Bookings'); }} />
       <VerifyEmailModal visible={showVerifyModal} email={user?.email} onClose={() => setShowVerifyModal(false)} onVerified={() => setShowVerifyModal(false)} />
 
       <View style={[styles.header, { paddingTop: topInset }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => step === 2 ? setStep(1) : goBack()}>
-          <Ionicons name="arrow-back" size={24} color={C.ink} />
+        <TouchableOpacity style={styles.backBtn} onPress={() => step === 2 ? setStep(1) : goBack()} activeOpacity={0.8}>
+          <Ionicons name="arrow-back" size={20} color={inkColor} />
         </TouchableOpacity>
+        <View style={styles.stepPill}>
+          <View style={[styles.stepDot, { backgroundColor: gold }]} />
+          <Text style={styles.stepPillText}>Step {step} of 2</Text>
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
         <Text style={styles.pageTitle}>{step === 1 ? "Select Date & Time" : "Booking Summary"}</Text>
         <Text style={styles.pageSubTitle}>
-          {step === 1 ? "Choose your preferred date and time for the appointment" : "Review your booking details before confirming"}
+          {step === 1 ? "Pick your stylist, preferred date, and available time slot" : "Review your booking details before confirming"}
         </Text>
 
-        <View style={styles.salonCard}>
-          <Image source={salon?.coverImage || salon?.images?.[0] || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500'} style={styles.salonImg} contentFit="cover" placeholder={{ blurhash: "LKO2?U%2Tw=w]~RBVZRi};RPxuwH" }} transition={300} />
-          <View style={styles.salonInfo}>
-            <Text style={styles.salonName} numberOfLines={1}>{branchName}</Text>
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={12} color={C.warning} />
-              <Text style={styles.ratingTxt}>{rating} ({formattedReviews} reviews)</Text>
+        {/* Unified Open Salon + Service Strip (Step 1 only; Step 2 embeds salon inside its unified pass) */}
+        {step === 1 && (
+          <View style={styles.contextStrip}>
+            <View style={styles.contextSalonRow}>
+              <Image
+                source={salon?.coverImage || salon?.images?.[0] || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500'}
+                style={styles.salonImg}
+                contentFit="cover"
+                placeholder={{ blurhash: "LKO2?U%2Tw=w]~RBVZRi};RPxuwH" }}
+                transition={300}
+              />
+              <View style={styles.salonInfo}>
+                <Text style={styles.salonName} numberOfLines={1}>{branchName}</Text>
+                <View style={styles.contextMetaRow}>
+                  <Ionicons name="star" size={11} color={gold} />
+                  <Text style={styles.ratingTxt}>{rating}</Text>
+                  <Text style={styles.metaSep}>•</Text>
+                  <Ionicons name="location-outline" size={11} color={mutedColor} />
+                  <Text style={styles.locationTxt} numberOfLines={1}>{branchAddress}{distance}</Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.locationRow}>
-              <Ionicons name="location-outline" size={12} color={C.muted} />
-              <Text style={styles.locationTxt} numberOfLines={1}>{branchAddress}{distance}</Text>
-            </View>
-          </View>
-        </View>
 
-        {step === 1 ? (
-          <>
-            <View style={styles.serviceCard}>
-              <View style={styles.svcIconWrap}><Ionicons name="cut-outline" size={20} color={C.main} /></View>
+            <View style={styles.contextServiceRow}>
+              <View style={styles.svcPillBadge}>
+                <Ionicons name="cut-outline" size={13} color={primary} />
+              </View>
               <View style={styles.svcInfo}>
                 <Text style={styles.svcName} numberOfLines={1}>{primarySvc.name || "Haircut - Classic"}</Text>
-                <Text style={styles.svcSub}>{totalDurationMinutes} mins · Stylist: {selectedStaff?.name || "Any"}</Text>
+                <Text style={styles.svcSub}>{totalDurationMinutes} mins · {selectedStaff?.name || "Any stylist"}</Text>
               </View>
               <Text style={styles.svcPrice}>{paiseToINR(rawTotalPrice)}</Text>
             </View>
+          </View>
+        )}
 
-            {/* Stylist Picker */}
+        {step === 1 ? (
+          <>
+            {/* Open Circular Stylist Picker (no rectangular boxes) */}
             {staffList.length > 0 && (
-              <View style={{ marginBottom: 24 }}>
-                <Text style={styles.sectionTitle}>Select Stylist</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
+              <View style={styles.stylistSection}>
+                <Text style={styles.sectionTitle}>Choose Stylist</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stylistScroll}>
                   <TouchableOpacity
-                    style={[styles.stylistChip, !selectedStaff && styles.stylistChipSelected]}
-                    onPress={() => setSelectedStaff(null)}
-                    activeOpacity={0.7}
+                    style={styles.stylistItem}
+                    onPress={() => { triggerHaptic("light"); setSelectedStaff(null); }}
+                    activeOpacity={0.75}
                   >
-                    <View style={[styles.stylistAvatar, !selectedStaff && styles.stylistAvatarSelected]}>
-                      <Ionicons name="people" size={16} color={!selectedStaff ? "#FFFFFF" : C.muted} />
+                    <View style={[styles.stylistRing, !selectedStaff && styles.stylistRingActive]}>
+                      <View style={[styles.stylistAvatar, !selectedStaff && styles.stylistAvatarSelected]}>
+                        <Ionicons name="people" size={20} color={!selectedStaff ? "#FFFFFF" : mutedColor} />
+                      </View>
                     </View>
                     <Text style={[styles.stylistName, !selectedStaff && styles.stylistNameSelected]}>Any</Text>
                   </TouchableOpacity>
+
                   {staffList.map((staff) => {
                     const isSelected = selectedStaff?._id === staff._id;
                     const initial = (staff.name || "S").charAt(0).toUpperCase();
                     return (
                       <TouchableOpacity
                         key={staff._id}
-                        style={[styles.stylistChip, isSelected && styles.stylistChipSelected]}
-                        onPress={() => setSelectedStaff(staff)}
-                        activeOpacity={0.7}
+                        style={styles.stylistItem}
+                        onPress={() => { triggerHaptic("light"); setSelectedStaff(staff); }}
+                        activeOpacity={0.75}
                       >
-                        {staff.avatar || staff.photoUrl ? (
-                          <Image source={staff.avatar || staff.photoUrl} style={[styles.stylistAvatarImg, isSelected && styles.stylistAvatarSelected]} contentFit="cover" />
-                        ) : (
-                          <View style={[styles.stylistAvatar, isSelected && styles.stylistAvatarSelected]}>
-                            <Text style={[styles.stylistInitial, isSelected && { color: "#FFFFFF" }]}>{initial}</Text>
-                          </View>
-                        )}
+                        <View style={[styles.stylistRing, isSelected && styles.stylistRingActive]}>
+                          {staff.avatar || staff.photoUrl ? (
+                            <Image source={staff.avatar || staff.photoUrl} style={styles.stylistAvatarImg} contentFit="cover" />
+                          ) : (
+                            <View style={[styles.stylistAvatar, isSelected && styles.stylistAvatarSelected]}>
+                              <Text style={[styles.stylistInitial, isSelected && { color: "#FFFFFF" }]}>{initial}</Text>
+                            </View>
+                          )}
+                          {isSelected && (
+                            <View style={styles.stylistCheckDot}>
+                              <Ionicons name="checkmark" size={9} color="#140F28" />
+                            </View>
+                          )}
+                        </View>
                         <Text style={[styles.stylistName, isSelected && styles.stylistNameSelected]} numberOfLines={1}>{staff.name}</Text>
                       </TouchableOpacity>
                     );
@@ -576,57 +782,79 @@ export default function BookingScreen({ salon, branch, service, selectedServices
               </View>
             )}
 
-            {loadingSlots ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color={C.main} />
-                <Text style={styles.loadingText}>Fetching available time slots…</Text>
-              </View>
-            ) : (
-              <SlotPicker slots={slots} selectedSlot={selectedSlot} serviceDurationMinutes={totalDurationMinutes} onSelectSlot={setSelectedSlot} selectedDate={selectedDate} onSelectDate={setSelectedDate} workingHours={branch?.workingHours} />
-            )}
+            <SlotPicker slots={slots} selectedSlot={selectedSlot} serviceDurationMinutes={totalDurationMinutes} onSelectSlot={handleSelectSlot} selectedDate={selectedDate} onSelectDate={handleSelectDate} workingHours={branch?.workingHours} />
           </>
         ) : (
           <>
+            {/* Clean Unified Appointment Summary Card */}
             <View style={styles.summarySection}>
-              <Text style={styles.sectionTitle}>Booking Details</Text>
               <View style={styles.summaryCard}>
+                {/* Salon header + Edit pill */}
+                <View style={styles.passSalonRow}>
+                  <Image
+                    source={salon?.coverImage || salon?.images?.[0] || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500'}
+                    style={styles.passSalonImg}
+                    contentFit="cover"
+                    placeholder={{ blurhash: "LKO2?U%2Tw=w]~RBVZRi};RPxuwH" }}
+                    transition={300}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.salonName} numberOfLines={1}>{branchName}</Text>
+                    <Text style={styles.locationTxt} numberOfLines={1}>{branchAddress}</Text>
+                  </View>
+                  <TouchableOpacity style={styles.editPillBtn} onPress={() => setStep(1)} activeOpacity={0.75}>
+                    <Text style={[styles.editLink, { color: primary }]}>Edit</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.passHairline} />
+
+                {/* Clean Open Date & Time 2-column typography */}
+                <View style={styles.passDateTimeRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.passKicker}>DATE</Text>
+                    <Text style={styles.passBigVal} numberOfLines={1}>{formattedDate}</Text>
+                  </View>
+                  <View style={styles.passDividerV} />
+                  <View style={{ flex: 1, paddingLeft: 6 }}>
+                    <Text style={styles.passKicker}>TIME</Text>
+                    <Text style={styles.passBigVal} numberOfLines={1}>
+                      {selectedSlot?.startTime || '10:00 AM'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.passHairline} />
+
+                {/* Services list */}
                 <View style={styles.summaryRow}>
-                  <Ionicons name="albums-outline" size={16} color={C.main} style={styles.summaryIcon} />
-                  <Text style={styles.summaryLabel}>Service</Text>
+                  <Text style={styles.summaryLabel}>
+                    {allServices.length > 1 ? `Services (${allServices.length})` : "Service"}
+                  </Text>
                   <View style={styles.summaryValWrap}>
-                    <Text style={styles.summaryVal}>{primarySvc.name || "Haircut - Classic"}</Text>
+                    {allServices.length > 1 ? (
+                      allServices.map((svcItem, sIdx) => (
+                        <Text key={svcItem._id || svcItem.id || sIdx} style={[styles.summaryVal, sIdx > 0 && { marginTop: 3 }]}>
+                          {svcItem.name}
+                        </Text>
+                      ))
+                    ) : (
+                      <Text style={styles.summaryVal}>{primarySvc.name || "Haircut - Classic"}</Text>
+                    )}
                     <Text style={styles.summaryValSub}>{totalDurationMinutes} mins</Text>
                   </View>
                 </View>
-                <View style={styles.summaryRow}>
-                  <Ionicons name="calendar-outline" size={16} color={C.main} style={styles.summaryIcon} />
-                  <Text style={styles.summaryLabel}>Date</Text>
-                  <Text style={styles.summaryVal}>{formattedDate}</Text>
-                </View>
-                <View style={styles.summaryRow}>
-                  <Ionicons name="time-outline" size={16} color={C.main} style={styles.summaryIcon} />
-                  <Text style={styles.summaryLabel}>Time</Text>
-                  <Text style={styles.summaryVal}>{selectedSlot?.startTime || '10:00 AM'} - {selectedSlot?.endTime || '10:30 AM'}</Text>
-                </View>
-                <View style={styles.summaryRow}>
-                  <Ionicons name="person-outline" size={16} color={C.main} style={styles.summaryIcon} />
+
+                <View style={[styles.summaryRow, !promoApplied && { borderBottomWidth: 0, paddingBottom: 0 }]}>
                   <Text style={styles.summaryLabel}>Stylist</Text>
                   <Text style={styles.summaryVal}>{selectedStaff?.name || "Any Available"}</Text>
                 </View>
-                <View style={styles.summaryRow}>
-                  <Ionicons name="location-outline" size={16} color={C.main} style={styles.summaryIcon} />
-                  <Text style={styles.summaryLabel}>Salon Address</Text>
-                  <View style={styles.summaryValWrap}>
-                    <Text style={styles.summaryVal}>{branchName}</Text>
-                    <Text style={styles.summaryValSub}>{branchAddress}</Text>
-                  </View>
-                </View>
+
                 {promoApplied && (
-                  <View style={[styles.summaryRow, { borderBottomWidth: 0 }]}>
-                    <Ionicons name="pricetag-outline" size={16} color={C.success} style={styles.summaryIcon} />
-                    <Text style={styles.summaryLabel}>Applied Offer</Text>
+                  <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+                    <Text style={styles.summaryLabel}>Offer Applied</Text>
                     <View style={styles.summaryValWrap}>
-                      <Text style={[styles.summaryVal, { color: C.success }]}>{promoApplied.code}</Text>
+                      <Text style={[styles.summaryVal, { color: "#34D399" }]}>{promoApplied.code}</Text>
                       <Text style={styles.summaryValSub}>
                         {promoApplied.label} (−{paiseToINR(promoApplied.discount)})
                       </Text>
@@ -636,38 +864,30 @@ export default function BookingScreen({ salon, branch, service, selectedServices
               </View>
             </View>
 
-            {/* Promo Code */}
+            {/* Promo Code & Offers */}
             <View style={styles.summarySection}>
               <Text style={styles.sectionTitle}>Promo Code</Text>
               {promoApplied ? (
                 <View>
                   <View style={styles.promoAppliedCard}>
                     <View style={styles.promoAppliedLeft}>
-                      <Ionicons name="pricetag" size={18} color={C.success} />
+                      <View style={styles.promoSuccessBadge}>
+                        <Ionicons name="pricetag" size={16} color="#34D399" />
+                      </View>
                       <View style={styles.promoAppliedInfo}>
                         <Text style={styles.promoAppliedCode}>{promoApplied.code}</Text>
-                        <Text style={styles.promoAppliedLabel}>{promoApplied.label} — You save {paiseToINR(promoApplied.discount)}</Text>
+                        <Text style={styles.promoAppliedLabel}>
+                          {promoApplied.label} — Save {paiseToINR(promoApplied.discount)}
+                        </Text>
                       </View>
                     </View>
                     <TouchableOpacity onPress={handleRemovePromo} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                      <Ionicons name="close-circle" size={20} color={C.muted} />
+                      <Ionicons name="close-circle" size={20} color={mutedColor} />
                     </TouchableOpacity>
                   </View>
-                  <View
-                    style={{
-                      marginTop: 6,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
-                      borderWidth: 1,
-                      borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '600', color: C.ink, marginBottom: 2 }}>
-                      Terms &amp; Conditions
-                    </Text>
-                    <Text style={{ fontSize: 11, lineHeight: 16, color: C.muted }}>
+                  <View style={styles.termsBox}>
+                    <Text style={styles.termsTitle}>Terms &amp; Conditions</Text>
+                    <Text style={styles.termsText}>
                       {promoApplied.details ||
                         'Valid on verified salon bookings via the HairX app. Cannot be combined with other offers.'}
                     </Text>
@@ -678,7 +898,7 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                   <TextInput
                     style={styles.promoInput}
                     placeholder="Enter promo code"
-                    placeholderTextColor={C.muted}
+                    placeholderTextColor={mutedColor}
                     value={promoCode}
                     onChangeText={(t) => { setPromoCode(t); setPromoError(''); }}
                     autoCapitalize="characters"
@@ -686,13 +906,13 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                     onSubmitEditing={handleApplyPromo}
                   />
                   <TouchableOpacity
-                    style={[styles.promoApplyBtn, (!promoCode.trim() || promoLoading) && { opacity: 0.5 }]}
+                    style={[styles.promoApplyBtn, (!promoCode.trim() || promoLoading) && { opacity: 0.45 }]}
                     onPress={handleApplyPromo}
                     disabled={!promoCode.trim() || promoLoading}
                     activeOpacity={0.8}
                   >
                     {promoLoading ? (
-                      <ActivityIndicator size="small" color={C.textLight} />
+                      <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <Text style={styles.promoApplyText}>Apply</Text>
                     )}
@@ -701,14 +921,12 @@ export default function BookingScreen({ salon, branch, service, selectedServices
               )}
               {promoError ? <Text style={styles.promoErrorText}>{promoError}</Text> : null}
               {availableOffers.length > 0 && (
-                <View style={{ marginTop: 10 }}>
-                  <Text style={{ fontSize: 11.5, color: C.muted, marginBottom: 8 }}>
-                    Available promo codes &amp; offers:
-                  </Text>
+                <View style={{ marginTop: 12 }}>
+                  <Text style={styles.offersHint}>Available offers for you</Text>
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 8 }}
+                    contentContainerStyle={{ gap: 10 }}
                   >
                     {availableOffers.map((offer) => {
                       const pct = Math.min(90, Number(offer.discountPercentage) || 0);
@@ -717,35 +935,22 @@ export default function BookingScreen({ salon, branch, service, selectedServices
                       return (
                         <TouchableOpacity
                           key={offer._id}
-                          onPress={() => handleSelectOffer(offer)}
+                          onPress={() => { triggerHaptic("light"); handleSelectOffer(offer); }}
                           activeOpacity={0.85}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 9,
-                            borderRadius: 12,
-                            borderWidth: 1,
-                            borderColor: isSelected ? C.main : C.border,
-                            backgroundColor: isSelected
-                              ? isDark
-                                ? 'rgba(255, 122, 154, 0.14)'
-                                : 'rgba(255, 96, 130, 0.08)'
-                              : C.surface,
-                            minWidth: 155,
-                            maxWidth: 210,
-                          }}
+                          style={[styles.offerCard, isSelected && styles.offerCardSelected]}
                         >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
-                            <Text style={{ fontSize: 11, fontFamily: 'Oswald_700Bold', color: C.main }}>
+                          <View style={styles.offerTopRow}>
+                            <Text style={[styles.offerPctText, { color: isDark ? gold : primary }]}>
                               {pct}% OFF{offer.promoCode ? ` • ${offer.promoCode}` : ''}
                             </Text>
                             {isSelected && (
-                              <Ionicons name="checkmark-circle" size={14} color={C.main} />
+                              <Ionicons name="checkmark-circle" size={15} color={primary} />
                             )}
                           </View>
-                          <Text style={{ fontSize: 12.5, fontWeight: '600', color: C.ink }} numberOfLines={1}>
+                          <Text style={styles.offerTitleText} numberOfLines={1}>
                             {offer.title}
                           </Text>
-                          <Text style={{ fontSize: 11, color: C.success, marginTop: 2 }}>
+                          <Text style={styles.offerSaveText}>
                             Save {paiseToINR(savings)}
                           </Text>
                         </TouchableOpacity>
@@ -756,57 +961,44 @@ export default function BookingScreen({ salon, branch, service, selectedServices
               )}
             </View>
 
-            {/* Price Details */}
-            <View style={styles.summarySection}>
+            {/* Open Receipt Breakdown (non-boxy) */}
+            <View style={styles.receiptSection}>
               <Text style={styles.sectionTitle}>Price Details</Text>
-              <View style={styles.summaryCard}>
-                <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingBottom: 4 }]}>
-                  <Text style={styles.priceLabel}>Service Price</Text>
-                  <Text style={styles.priceVal}>{paiseToINR(rawTotalPrice)}</Text>
-                </View>
-                {discountAmount > 0 && (
-                  <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingBottom: 4, paddingTop: 4 }]}>
-                    <Text style={[styles.priceLabel, { color: C.success }]}>
-                      Promo Discount ({promoApplied?.code || 'OFFER'})
-                    </Text>
-                    <Text style={[styles.priceVal, { color: C.success }]}>−{paiseToINR(discountAmount)}</Text>
-                  </View>
-                )}
-                <View style={[styles.summaryRow, { borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 12, paddingTop: 4 }]}>
-                  <Text style={styles.priceLabel}>Platform Fee <Ionicons name="information-circle-outline" size={12} color={C.muted} /></Text>
-                  <Text style={styles.priceVal}>₹0</Text>
-                </View>
-                <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingTop: 12 }]}>
-                  <Text style={styles.totalLabel}>Total Amount</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {discountAmount > 0 && (
-                      <Text style={{ fontSize: 13, color: C.muted, textDecorationLine: 'line-through' }}>
-                        {paiseToINR(rawTotalPrice)}
-                      </Text>
-                    )}
-                    <Text style={styles.totalVal}>{paiseToINR(finalTotal)}</Text>
-                  </View>
-                </View>
-                {discountAmount > 0 && (
-                  <View
-                    style={{
-                      marginTop: 8,
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                      backgroundColor: isDark ? 'rgba(102, 187, 106, 0.14)' : 'rgba(46, 125, 50, 0.08)',
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <Ionicons name="sparkles-outline" size={14} color={C.success} />
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: C.success }}>
-                      You save {paiseToINR(discountAmount)} with {promoApplied?.code || 'this offer'}
-                    </Text>
-                  </View>
-                )}
+              <View style={styles.receiptRow}>
+                <Text style={styles.priceLabel}>Service Price</Text>
+                <Text style={styles.priceVal}>{paiseToINR(rawTotalPrice)}</Text>
               </View>
+              {discountAmount > 0 && (
+                <View style={styles.receiptRow}>
+                  <Text style={[styles.priceLabel, { color: "#34D399" }]}>
+                    Promo Discount ({promoApplied?.code || 'OFFER'})
+                  </Text>
+                  <Text style={[styles.priceVal, { color: "#34D399" }]}>−{paiseToINR(discountAmount)}</Text>
+                </View>
+              )}
+              <View style={styles.receiptRow}>
+                <Text style={styles.priceLabel}>
+                  Platform Fee <Ionicons name="information-circle-outline" size={12} color={mutedColor} />
+                </Text>
+                <Text style={styles.priceVal}>₹0</Text>
+              </View>
+              <View style={styles.receiptTotalRow}>
+                <Text style={styles.totalLabel}>Total Payable</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {discountAmount > 0 && (
+                    <Text style={styles.strikeTotal}>{paiseToINR(rawTotalPrice)}</Text>
+                  )}
+                  <Text style={styles.totalVal}>{paiseToINR(finalTotal)}</Text>
+                </View>
+              </View>
+              {discountAmount > 0 && (
+                <View style={styles.savingsPill}>
+                  <Ionicons name="sparkles" size={13} color="#34D399" />
+                  <Text style={styles.savingsPillText}>
+                    You save {paiseToINR(discountAmount)} with {promoApplied?.code || 'this offer'}
+                  </Text>
+                </View>
+              )}
             </View>
           </>
         )}
@@ -822,92 +1014,306 @@ export default function BookingScreen({ salon, branch, service, selectedServices
             <Text style={styles.mainBtnText}>Continue →</Text>
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity 
-            style={[styles.mainBtn, submitting && styles.btnDisabled]} 
-            disabled={submitting} 
-            onPress={handleConfirmBooking}
-          >
-            {submitting ? (
-              <ActivityIndicator color={C.textLight} size="small" />
-            ) : (
-              <Text style={styles.mainBtnText}>Book Now</Text>
-            )}
-          </TouchableOpacity>
+          <View style={styles.checkoutBarRow}>
+            <View style={styles.checkoutTotalWrap}>
+              <Text style={styles.checkoutTotalLabel}>Total · Pay at salon</Text>
+              <Text style={styles.checkoutTotalVal}>{paiseToINR(finalTotal)}</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.checkoutBtn, submitting && styles.btnDisabled]}
+              disabled={submitting}
+              onPress={handleConfirmBooking}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.mainBtnText}>Confirm Booking →</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         )}
       </View>
+
+      <MustacheLoader
+        visible={step === 1 && loadingSlots}
+        label="Fetching available time slots…"
+      />
     </View>
   );
 }
 
-function getStyles(isDark = false) {
-  const bg = isDark ? "#0A0A0A" : C.bg;
-  const surface = isDark ? "#141414" : C.surface;
-  const cardBg = isDark ? "#1A1A1A" : C.textLight;
-  const border = isDark ? "rgba(255,255,255,0.06)" : C.border;
-  const ink = isDark ? "#F5F3F4" : C.ink;
+function getStyles(theme = {}, isDark = false) {
+  const bg = theme.canvas || (isDark ? "#0C0B13" : "#F8F7FB");
+  const surface = isDark ? "#161424" : "#FFFFFF";
+  const border = isDark ? "rgba(167, 139, 250, 0.20)" : "rgba(94, 53, 177, 0.11)";
+  const ink = theme.ink || (isDark ? "#FFFFFF" : "#151226");
+  const muted = theme.muted || (isDark ? "#9E98B8" : "#6D6782");
+  const primary = theme.primary || (isDark ? "#7C5CFF" : "#5E35B1");
+  const gold = theme.gold || "#F5C451";
+  const selectedBg = isDark ? "rgba(124, 92, 255, 0.22)" : "rgba(94, 53, 177, 0.10)";
+  const iconTint = isDark ? "rgba(124, 92, 255, 0.16)" : "rgba(94, 53, 177, 0.09)";
 
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: bg },
-    header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingBottom: 10, backgroundColor: bg },
-    backBtn: { width: 36, height: 36, justifyContent: "center" },
-    contentContainer: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 140 },
-    pageTitle: { fontFamily: "Oswald_700Bold", fontSize: 26, color: ink, letterSpacing: 0.3, marginBottom: 4 },
-    pageSubTitle: { fontSize: 13, fontFamily: "DMSans_400Regular", color: C.muted, marginBottom: 24, lineHeight: 18},
-    salonCard: { flexDirection: "row", backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 20, padding: 14, marginBottom: 16 },
-    salonImg: { width: 60, height: 60, borderRadius: 12, marginRight: 12 },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingBottom: 10, backgroundColor: "transparent" },
+    backBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: isDark ? "rgba(15, 12, 28, 0.68)" : "rgba(255, 255, 255, 0.90)",
+      borderWidth: 1,
+      borderColor: border,
+    },
+    stepPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: isDark ? "rgba(15, 12, 28, 0.68)" : "rgba(255, 255, 255, 0.88)",
+      borderWidth: 1,
+      borderColor: border,
+    },
+    stepDot: { width: 6, height: 6, borderRadius: 3 },
+    stepPillText: { fontSize: 11.5, fontFamily: "DMSans_600SemiBold", color: ink },
+    contentContainer: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 140 },
+    pageTitle: { fontFamily: "DMSans_700Bold", fontSize: 24, color: ink, letterSpacing: -0.4, marginBottom: 4 },
+    pageSubTitle: { fontSize: 13, fontFamily: "DMSans_400Regular", color: muted, marginBottom: 18, lineHeight: 18 },
+    contextStrip: {
+      marginBottom: 24,
+      paddingBottom: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: border,
+    },
+    contextSalonRow: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    salonImg: { width: 46, height: 46, borderRadius: 23, marginRight: 12 },
     salonInfo: { flex: 1, justifyContent: "center" },
-    salonName: { fontSize: 15, fontFamily: "Oswald_700Bold", color: ink, marginBottom: 4 },
-    ratingRow: { flexDirection: "row", alignItems: "center", marginBottom: 2 },
-    ratingTxt: { fontSize: 12, color: "#666", marginLeft: 4, fontFamily: "DMSans_500Medium" },
-    locationRow: { flexDirection: "row", alignItems: "center" },
-    locationTxt: { fontSize: 12, color: C.muted, marginLeft: 4 },
-    serviceCard: { flexDirection: "row", alignItems: "center", backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 20, padding: 16, marginBottom: 24 },
-    stylistChip: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: isDark ? "#141416" : "#F6F5F7", minWidth: 72 },
-    stylistChipSelected: { backgroundColor: isDark ? "rgba(255,96,130,0.16)" : C.crimsonTint, borderColor: C.main },
-    stylistAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? "rgba(255,255,255,0.08)" : C.lifted, alignItems: "center", justifyContent: "center", marginBottom: 6 },
-    stylistAvatarImg: { width: 40, height: 40, borderRadius: 20, marginBottom: 6 },
-    stylistAvatarSelected: { backgroundColor: C.main },
-    stylistInitial: { fontSize: 15, fontFamily: "Oswald_700Bold", color: isDark ? "#AAA" : C.muted },
-    stylistName: { fontSize: 11, fontFamily: "DMSans_500Medium", color: isDark ? "#999" : C.muted, textAlign: "center", maxWidth: 64 },
-    stylistNameSelected: { color: C.main, fontFamily: "Oswald_600SemiBold" },
-    svcIconWrap: { width: 44, height: 44, borderRadius: 12, backgroundColor: isDark ? "rgba(255,96,130,0.12)" : C.crimsonTint, alignItems: "center", justifyContent: "center", marginRight: 12 },
+    salonName: { fontSize: 16, fontFamily: "DMSans_700Bold", color: ink, marginBottom: 3, letterSpacing: -0.2 },
+    contextMetaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    ratingTxt: { fontSize: 12, color: ink, fontFamily: "DMSans_600SemiBold" },
+    metaSep: { fontSize: 11, color: muted, marginHorizontal: 2 },
+    locationTxt: { fontSize: 12, color: muted, fontFamily: "DMSans_400Regular", flexShrink: 1 },
+    contextServiceRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 14,
+      paddingTop: 12,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: border,
+    },
+    svcPillBadge: { width: 32, height: 32, borderRadius: 16, backgroundColor: iconTint, alignItems: "center", justifyContent: "center", marginRight: 10 },
     svcInfo: { flex: 1, flexShrink: 1, paddingRight: 8 },
-    svcName: { fontSize: 15, fontFamily: "Oswald_600SemiBold", color: ink, marginBottom: 2 },
-    svcSub: { fontSize: 12, color: C.muted },
-    svcPrice: { fontSize: 15, fontFamily: "Oswald_700Bold", color: ink, flexShrink: 0 },
-    summarySection: { marginBottom: 24 },
-    sectionTitle: { fontFamily: "Oswald_600SemiBold", fontSize: 16, color: ink, letterSpacing: 0.3, marginBottom: 12 },
-    summaryCard: { backgroundColor: isDark ? "#141416" : "#F6F5F7", borderRadius: 20, padding: 16 },
-    summaryRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.lifted },
+    svcName: { fontSize: 14.5, fontFamily: "DMSans_700Bold", color: ink, marginBottom: 1 },
+    svcSub: { fontSize: 12, fontFamily: "DMSans_400Regular", color: muted },
+    svcPrice: { fontSize: 16, fontFamily: "DMSans_700Bold", color: isDark ? gold : primary, flexShrink: 0 },
+    stylistSection: { marginBottom: 24 },
+    stylistScroll: { gap: 16, paddingVertical: 4 },
+    stylistItem: { alignItems: "center", width: 66 },
+    stylistRing: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      padding: 2.5,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 7,
+      borderWidth: 1.5,
+      borderColor: "transparent",
+    },
+    stylistRingActive: {
+      borderColor: primary,
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: isDark ? 0.35 : 0.20,
+      shadowRadius: 8,
+    },
+    stylistAvatar: { width: "100%", height: "100%", borderRadius: 28, backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(94, 53, 177, 0.08)", alignItems: "center", justifyContent: "center" },
+    stylistAvatarImg: { width: "100%", height: "100%", borderRadius: 28 },
+    stylistAvatarSelected: { backgroundColor: primary },
+    stylistCheckDot: {
+      position: "absolute",
+      right: 0,
+      bottom: 0,
+      width: 17,
+      height: 17,
+      borderRadius: 8.5,
+      backgroundColor: gold,
+      borderWidth: 2,
+      borderColor: bg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stylistInitial: { fontSize: 17, fontFamily: "DMSans_700Bold", color: muted },
+    stylistName: { fontSize: 12, fontFamily: "DMSans_500Medium", color: muted, textAlign: "center", maxWidth: 66 },
+    stylistNameSelected: { color: isDark ? "#FFFFFF" : primary, fontFamily: "DMSans_700Bold" },
+    summarySection: { marginBottom: 22 },
+    editLink: { fontSize: 12.5, fontFamily: "DMSans_600SemiBold" },
+    sectionTitle: { fontFamily: "DMSans_700Bold", fontSize: 15.5, color: ink, letterSpacing: -0.2, marginBottom: 12 },
+    summaryCard: { backgroundColor: surface, borderRadius: 22, padding: 18, borderWidth: 1, borderColor: border },
+    passSalonRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    passSalonImg: { width: 42, height: 42, borderRadius: 21 },
+    editPillBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: isDark ? "rgba(124, 92, 255, 0.16)" : "rgba(94, 53, 177, 0.08)",
+    },
+    passHairline: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: border,
+      marginVertical: 14,
+    },
+    passDateTimeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    passKicker: { fontSize: 10.5, fontFamily: "DMSans_600SemiBold", color: muted, letterSpacing: 0.8, marginBottom: 3 },
+    passBigVal: { fontSize: 15.5, fontFamily: "DMSans_700Bold", color: ink, letterSpacing: -0.2 },
+    passDividerV: { width: StyleSheet.hairlineWidth, height: 30, backgroundColor: border, marginHorizontal: 12 },
+    summaryRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border },
     summaryIcon: { width: 24, marginTop: 2 },
-    summaryLabel: { flex: 1, fontSize: 14, color: C.muted, marginTop: 1 },
+    summaryLabel: { flex: 1, fontSize: 13.5, fontFamily: "DMSans_400Regular", color: muted, marginTop: 1 },
     summaryValWrap: { flex: 2, alignItems: "flex-end" },
-    summaryVal: { fontSize: 14, fontFamily: "Oswald_600SemiBold", color: ink, textAlign: "right" },
-    summaryValSub: { fontSize: 12, color: C.muted, marginTop: 2, textAlign: "right" },
-    priceLabel: { flex: 1, fontSize: 14, color: C.muted },
-    priceVal: { fontSize: 15, fontFamily: "Oswald_600SemiBold", color: ink },
-    totalLabel: { flex: 1, fontSize: 16, fontFamily: "Oswald_700Bold", color: ink },
-    totalVal: { fontSize: 18, fontFamily: "Oswald_700Bold", color: ink },
+    summaryVal: { fontSize: 14, fontFamily: "DMSans_700Bold", color: ink, textAlign: "right" },
+    summaryValSub: { fontSize: 12, fontFamily: "DMSans_400Regular", color: muted, marginTop: 2, textAlign: "right" },
+    receiptSection: { marginBottom: 24, paddingTop: 4 },
+    receiptRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 8 },
+    receiptTotalRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 8,
+      paddingTop: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: border,
+    },
+    strikeTotal: { fontSize: 13, fontFamily: "DMSans_400Regular", color: muted, textDecorationLine: "line-through" },
+    savingsPill: {
+      marginTop: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: isDark ? "rgba(52, 211, 153, 0.14)" : "rgba(46, 125, 50, 0.08)",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      alignSelf: "flex-start",
+    },
+    savingsPillText: { fontSize: 12, fontFamily: "DMSans_600SemiBold", color: "#34D399" },
+    priceLabel: { flex: 1, fontSize: 14, fontFamily: "DMSans_400Regular", color: muted },
+    priceVal: { fontSize: 14.5, fontFamily: "DMSans_600SemiBold", color: ink },
+    totalLabel: { flex: 1, fontSize: 16, fontFamily: "DMSans_700Bold", color: ink },
+    totalVal: { fontSize: 19, fontFamily: "DMSans_700Bold", color: isDark ? gold : primary },
     promoInputRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    promoInput: { flex: 1, height: 48, backgroundColor: surface, borderRadius: 12, paddingHorizontal: 16, fontSize: 15, fontFamily: "DMSans_500Medium", color: ink, borderWidth: 1, borderColor: border, letterSpacing: 0.5 },
-    promoApplyBtn: { height: 48, paddingHorizontal: 22, borderRadius: 12, backgroundColor: C.main, alignItems: "center", justifyContent: "center" },
-    promoApplyText: { fontSize: 15, fontFamily: "Oswald_600SemiBold", color: C.textLight, letterSpacing: 0.3 },
+    promoInput: { flex: 1, height: 48, backgroundColor: surface, borderRadius: 999, paddingHorizontal: 18, fontSize: 14.5, fontFamily: "DMSans_500Medium", color: ink, borderWidth: 1, borderColor: border, letterSpacing: 0.4 },
+    promoApplyBtn: { height: 48, paddingHorizontal: 22, borderRadius: 999, backgroundColor: primary, alignItems: "center", justifyContent: "center" },
+    promoApplyText: { fontSize: 14, fontFamily: "DMSans_700Bold", color: "#FFFFFF", letterSpacing: 0.2 },
     promoErrorText: { fontSize: 12, fontFamily: "DMSans_400Regular", color: C.error, marginTop: 8 },
-    promoAppliedCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.successBg, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "rgba(46,125,50,0.15)" },
+    promoAppliedCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: isDark ? "rgba(52, 211, 153, 0.12)" : "rgba(46, 125, 50, 0.08)", borderRadius: 18, padding: 14, borderWidth: 1, borderColor: isDark ? "rgba(52, 211, 153, 0.28)" : "rgba(46, 125, 50, 0.20)" },
+    promoSuccessBadge: { width: 32, height: 32, borderRadius: 16, backgroundColor: isDark ? "rgba(52, 211, 153, 0.16)" : "rgba(46, 125, 50, 0.12)", alignItems: "center", justifyContent: "center" },
     promoAppliedLeft: { flexDirection: "row", alignItems: "center", flex: 1, gap: 10 },
     promoAppliedInfo: { flex: 1 },
-    promoAppliedCode: { fontSize: 15, fontFamily: "Oswald_700Bold", color: ink, letterSpacing: 0.5 },
-    promoAppliedLabel: { fontSize: 12, fontFamily: "DMSans_400Regular", color: C.success, marginTop: 2 },
+    promoAppliedCode: { fontSize: 14.5, fontFamily: "DMSans_700Bold", color: ink, letterSpacing: 0.4 },
+    promoAppliedLabel: { fontSize: 12, fontFamily: "DMSans_400Regular", color: "#34D399", marginTop: 2 },
+    termsBox: { marginTop: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "rgba(94,53,177,0.04)", borderWidth: 1, borderColor: border },
+    termsTitle: { fontSize: 11.5, fontFamily: "DMSans_600SemiBold", color: ink, marginBottom: 2 },
+    termsText: { fontSize: 11.5, lineHeight: 16, fontFamily: "DMSans_400Regular", color: muted },
+    offersHint: { fontSize: 12, fontFamily: "DMSans_500Medium", color: muted, marginBottom: 8 },
+    offerCard: {
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: isDark ? "rgba(167, 139, 250, 0.34)" : "rgba(94, 53, 177, 0.24)",
+      backgroundColor: surface,
+      minWidth: 165,
+      maxWidth: 220,
+    },
+    offerCardSelected: {
+      borderStyle: "solid",
+      borderColor: primary,
+      backgroundColor: selectedBg,
+      borderWidth: 1.5,
+    },
+    offerTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
+    offerPctText: { fontSize: 11.5, fontFamily: "DMSans_700Bold", letterSpacing: 0.3 },
+    offerTitleText: { fontSize: 13, fontFamily: "DMSans_600SemiBold", color: ink },
+    offerSaveText: { fontSize: 11.5, fontFamily: "DMSans_500Medium", color: "#34D399", marginTop: 3 },
     cancellationBanner: { flexDirection: "row", alignItems: "center", backgroundColor: C.successBg, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: C.successBg, marginBottom: 20 },
     cancelTextWrap: { flex: 1, marginLeft: 10 },
     cancelTitle: { fontSize: 13, fontFamily: "Oswald_700Bold", color: C.success, marginBottom: 2 },
     cancelSub: { fontSize: 11, color: C.success },
-    bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: bg, paddingHorizontal: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: border },
-    mainBtn: { backgroundColor: C.main, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-    btnDisabled: { opacity: 0.5 },
-    mainBtnText: { color: C.textLight, fontSize: 16, fontFamily: "Oswald_600SemiBold" },
+    bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: isDark ? "rgba(18, 16, 29, 0.96)" : "rgba(255, 255, 255, 0.96)", paddingHorizontal: 20, paddingTop: 14, borderTopWidth: 1, borderTopColor: border },
+    mainBtn: {
+      backgroundColor: primary,
+      height: 54,
+      borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.34,
+      shadowRadius: 12,
+      elevation: 6,
+    },
+    btnDisabled: { opacity: 0.48 },
+    mainBtnText: { color: "#FFFFFF", fontSize: 15.5, fontFamily: "DMSans_700Bold", letterSpacing: 0.2 },
+    checkoutBarRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 14,
+    },
+    checkoutTotalWrap: { justifyContent: "center" },
+    checkoutTotalLabel: { fontSize: 11.5, fontFamily: "DMSans_500Medium", color: muted },
+    checkoutTotalVal: { fontSize: 20, fontFamily: "DMSans_700Bold", color: isDark ? gold : ink, marginTop: 1 },
+    checkoutBtn: {
+      flex: 1,
+      backgroundColor: primary,
+      height: 52,
+      borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.34,
+      shadowRadius: 12,
+      elevation: 6,
+    },
+    fullScreenLoader: {
+      ...StyleSheet.absoluteFillObject,
+      zIndex: 50,
+      elevation: 20,
+      backgroundColor: isDark ? "rgba(12, 11, 19, 0.84)" : "rgba(248, 247, 251, 0.86)",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 24,
+    },
+    loaderBadge: {
+      width: 68,
+      height: 68,
+      borderRadius: 34,
+      backgroundColor: surface,
+      borderWidth: 1,
+      borderColor: border,
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isDark ? 0.35 : 0.16,
+      shadowRadius: 16,
+      elevation: 8,
+    },
     loadingBox: { padding: 40, alignItems: "center" },
-    loadingText: { marginTop: 12, color: C.muted, fontSize: 14 },
+    loadingText: { marginTop: 14, color: ink, fontSize: 14, fontFamily: "DMSans_600SemiBold" },
     successScreenWrapper: { flexGrow: 1, backgroundColor: bg, paddingHorizontal: 20, paddingTop: 30, paddingBottom: 30, alignItems: "center" },
     successHeader: { alignItems: "center", marginBottom: 24, marginTop: 10 },
     successTitle: { fontFamily: "Oswald_700Bold", fontSize: 24, color: ink, textAlign: "center", letterSpacing: 0.3, marginBottom: 6, marginTop: 20 },

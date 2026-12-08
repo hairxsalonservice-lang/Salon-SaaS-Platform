@@ -46,11 +46,13 @@ export const browseService = {
     return await apiClient.get(`/banners/salon/${salonId}`, { bypassCache: true });
   },
 
-  validateOffer: async ({ promoCode, salonId, totalAmount }) => {
+  validateOffer: async ({ promoCode, offerId, salonId, totalAmount, serviceIds = [] }) => {
     return await apiClient.post("/banners/validate", {
-      promoCode,
+      ...(promoCode ? { promoCode } : {}),
+      ...(offerId ? { offerId } : {}),
       salonId,
       totalAmount,
+      serviceIds,
     });
   },
 

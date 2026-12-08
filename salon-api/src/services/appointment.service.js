@@ -13,6 +13,9 @@ const { delCachePattern } = require('./cache.service');
 const redis = require('../config/redis');
 const { getIO } = require('../config/socket');
 const { buildAppointmentEventPayload } = require('../utils/appointmentPayload');
+const { SLOT_RESERVATION_TTL_MINUTES } = require('../config/bookingIntent');
+const { convertBookingIntents } = require('./bookingIntent.service');
+const { evaluateOfferConditions } = require('../utils/offerConditions');
 
 const VALID_SOURCES = ['APP', 'WALK_IN', 'PHONE'];
 
@@ -61,7 +64,11 @@ const createAppointment = async ({
     throw new AppError('Slot not found', 404);
   }
 
-  const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
+  // A held slot is bookable by the customer who selected it. Other customers
+  // may only take it once the reservation TTL has elapsed.
+  const staleReservationCutoff = new Date(
+    Date.now() - SLOT_RESERVATION_TTL_MINUTES * 60 * 1000,
+  );
   const isSlotAvailable =
     slot.status === 'AVAILABLE' ||
     (allowBookedByActor &&
@@ -70,7 +77,7 @@ const createAppointment = async ({
       ['RESERVED', 'BOOKED'].includes(slot.status)) ||
     (slot.status === 'RESERVED' &&
       slot.reservedAt &&
-      slot.reservedAt < tenMinsAgo &&
+      slot.reservedAt < staleReservationCutoff &&
       !slot.appointmentId);
 
   if (!isSlotAvailable) {
@@ -213,17 +220,16 @@ const createAppointment = async ({
     if (offerId && mongoose.Types.ObjectId.isValid(String(offerId))) {
       appliedOffer = await Banner.findOne({
         _id: offerId,
-        isActive: true,
         $or: [{ salonId: slot.salonId }, { salonId: null }, { salonId: { $exists: false } }],
-        $and: dateFilter,
       });
+      if (!appliedOffer) {
+        throw new AppError('Offer not found for this salon', 404);
+      }
     } else if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
       const normalizedCode = promoCode.trim().toUpperCase();
       const escaped = normalizedCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const candidates = await Banner.find({
-        isActive: true,
         promoCode: new RegExp(`^${escaped}$`, 'i'),
-        $and: dateFilter,
       }).sort({ createdAt: -1 });
       appliedOffer =
         candidates.find((b) => b.salonId && String(b.salonId) === String(slot.salonId)) ||
@@ -234,18 +240,47 @@ const createAppointment = async ({
       }
     } else if (source === 'APP') {
       // Auto-apply the best active salon-specific offer if one exists
-      appliedOffer = await Banner.findOne({
+      const candidates = await Banner.find({
         salonId: slot.salonId,
         isActive: true,
-        discountPercentage: { $gt: 0 },
+        $or: [{ discountPercentage: { $gt: 0 } }, { discountValue: { $gt: 0 } }],
         $and: dateFilter,
-      }).sort({ discountPercentage: -1, createdAt: -1 });
+      }).sort({ discountPercentage: -1, discountValue: -1, createdAt: -1 });
+      appliedOffer = candidates[0] || null;
     }
 
-    if (appliedOffer && Number(appliedOffer.discountPercentage) > 0) {
-      const pct = Math.max(0, Math.min(100, Number(appliedOffer.discountPercentage)));
-      discountAmount = Math.round((originalPrice * pct) / 100);
-      totalPricePaid = Math.max(0, originalPrice - discountAmount);
+    if (appliedOffer) {
+      let customerRedemptionsCount = 0;
+      if (customerId && appliedOffer.oneTimePerCustomer !== false) {
+        customerRedemptionsCount = await Appointment.countDocuments({
+          customerId,
+          status: { $nin: ['CANCELLED', 'NO_SHOW'] },
+          $or: [
+            { appliedOfferId: appliedOffer._id },
+            ...(appliedOffer.promoCode
+              ? [{ appliedPromoCode: String(appliedOffer.promoCode).trim().toUpperCase() }]
+              : []),
+          ],
+        });
+      }
+
+      const evaluation = evaluateOfferConditions({
+        offer: appliedOffer,
+        totalAmountPaise: originalPrice,
+        selectedServiceIds: serviceIdList,
+        customerRedemptionsCount,
+        now,
+      });
+
+      if (!evaluation.eligible) {
+        if (offerId || (promoCode && typeof promoCode === 'string' && promoCode.trim())) {
+          throw new AppError(evaluation.reason || 'Offer conditions not met', 400);
+        }
+        appliedOffer = null;
+      } else {
+        discountAmount = evaluation.discountAmountPaise;
+        totalPricePaid = evaluation.finalPayablePaise;
+      }
     }
 
     // --------------------------------
@@ -327,7 +362,7 @@ const createAppointment = async ({
             },
             {
               status: 'RESERVED',
-              reservedAt: { $lt: tenMinsAgo },
+              reservedAt: { $lt: staleReservationCutoff },
               appointmentId: null,
             },
           ],
@@ -337,7 +372,7 @@ const createAppointment = async ({
             { status: 'AVAILABLE' },
             {
               status: 'RESERVED',
-              reservedAt: { $lt: tenMinsAgo },
+              reservedAt: { $lt: staleReservationCutoff },
               appointmentId: null,
             },
           ],
@@ -417,6 +452,17 @@ const createAppointment = async ({
         const created = await Appointment.create([appointmentDoc], {
           session: sess,
         });
+        if (appliedOffer?._id && discountAmount > 0) {
+          const limitFilter =
+            Number(appliedOffer.customerLimit) > 0
+              ? { usedCount: { $lt: Number(appliedOffer.customerLimit) } }
+              : {};
+          await Banner.updateOne(
+            { _id: appliedOffer._id, ...limitFilter },
+            { $inc: { usedCount: 1 } },
+            { session: sess },
+          );
+        }
         appointment = created[0];
 
         await Slot.updateMany(
@@ -579,6 +625,20 @@ const createAppointment = async ({
       }
     } catch (e) {
       console.log('WebSocket emit error:', e.message);
+    }
+
+    // --------------------------------
+    // Step 10 — close any abandoned-booking intent
+    // A successful booking anywhere (this salon or another one) cancels the
+    // pending reminder and releases the slot that was being held.
+    // --------------------------------
+    try {
+      await convertBookingIntents({
+        customerId,
+        appointmentId: appointment._id,
+      });
+    } catch (e) {
+      console.log('Booking intent conversion error:', e.message);
     }
 
     return { appointment, slot, services, primaryService };

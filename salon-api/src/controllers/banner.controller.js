@@ -3,8 +3,15 @@ const mongoose = require('mongoose');
 const Banner = require('../models/Banner');
 const Salon = require('../models/salon.model');
 const Branch = require('../models/branch.model');
+const Appointment = require('../models/appointment.model');
 const { delCachePattern } = require('../services/cache.service');
 const { normalizeCitySlug, getCityAliases } = require('../utils/city');
+const {
+  READY_TO_USE_TERMS,
+  computeOfferStatus,
+  validateOfferPayloadRules,
+  evaluateOfferConditions,
+} = require('../utils/offerConditions');
 
 const clearBannerCache = async () => {
   try {
@@ -107,18 +114,24 @@ exports.getSalonOffers = async (req, res, next) => {
         {
           $or: [
             { salonId },
-            { salonId: null, discountPercentage: { $gt: 0 } },
-            { salonId: { $exists: false }, discountPercentage: { $gt: 0 } },
-            { isGlobal: true, discountPercentage: { $gt: 0 } },
+            { salonId: null, $or: [{ discountPercentage: { $gt: 0 } }, { discountValue: { $gt: 0 } }] },
+            { salonId: { $exists: false }, $or: [{ discountPercentage: { $gt: 0 } }, { discountValue: { $gt: 0 } }] },
+            { isGlobal: true, $or: [{ discountPercentage: { $gt: 0 } }, { discountValue: { $gt: 0 } }] },
           ],
         },
       ],
-    }).sort({ salonId: -1, discountPercentage: -1, displayOrder: 1, createdAt: -1 });
+    })
+      .sort({ salonId: -1, discountPercentage: -1, discountValue: -1, displayOrder: 1, createdAt: -1 })
+      .lean();
+
+    const activeOffers = offers
+      .map((o) => ({ ...o, computedStatus: computeOfferStatus(o) }))
+      .filter((o) => o.computedStatus === 'Active');
 
     res.status(200).json({
       success: true,
-      count: offers.length,
-      data: offers,
+      count: activeOffers.length,
+      data: activeOffers,
     });
   } catch (error) {
     next(error);
@@ -131,25 +144,28 @@ exports.getSalonOffers = async (req, res, next) => {
  */
 exports.validateOffer = async (req, res, next) => {
   try {
-    const { promoCode, salonId, totalAmount = 0 } = req.body;
+    const { promoCode, offerId, salonId, totalAmount = 0, serviceIds = [] } = req.body;
     const normalizedCode = typeof promoCode === 'string' ? promoCode.trim().toUpperCase() : '';
-    if (!normalizedCode) {
-      return res.status(400).json({ success: false, message: 'Promo code is required' });
+    if (!normalizedCode && !offerId) {
+      return res.status(400).json({ success: false, message: 'Promo code or offerId is required' });
     }
 
-    const escaped = normalizedCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const candidates = await Banner.find({
-      isActive: true,
-      promoCode: new RegExp(`^${escaped}$`, 'i'),
-      $and: activeDateConditions(),
-    }).sort({ createdAt: -1 });
+    let offer = null;
+    if (offerId && mongoose.Types.ObjectId.isValid(String(offerId))) {
+      offer = await Banner.findById(offerId);
+    } else {
+      const escaped = normalizedCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const candidates = await Banner.find({
+        promoCode: new RegExp(`^${escaped}$`, 'i'),
+      }).sort({ createdAt: -1 });
 
-    // Prefer an offer belonging to this salon, otherwise allow platform-wide (salonId: null)
-    const salonMatch = salonId
-      ? candidates.find((b) => b.salonId && String(b.salonId) === String(salonId))
-      : null;
-    const platformMatch = candidates.find((b) => !b.salonId);
-    const offer = salonMatch || platformMatch;
+      // Prefer an offer belonging to this salon, otherwise allow platform-wide (salonId: null)
+      const salonMatch = salonId
+        ? candidates.find((b) => b.salonId && String(b.salonId) === String(salonId))
+        : null;
+      const platformMatch = candidates.find((b) => !b.salonId);
+      offer = salonMatch || platformMatch;
+    }
 
     if (!offer) {
       return res.status(404).json({
@@ -158,9 +174,32 @@ exports.validateOffer = async (req, res, next) => {
       });
     }
 
-    const pct = Math.max(0, Math.min(100, Number(offer.discountPercentage) || 0));
-    const baseAmount = Math.max(0, Number(totalAmount) || 0);
-    const discountAmount = Math.round((baseAmount * pct) / 100);
+    let customerRedemptionsCount = 0;
+    const callerUserId = req.user?.userId || null;
+    if (callerUserId && offer.oneTimePerCustomer !== false) {
+      customerRedemptionsCount = await Appointment.countDocuments({
+        customerId: callerUserId,
+        status: { $nin: ['CANCELLED', 'NO_SHOW'] },
+        $or: [
+          { appliedBannerId: offer._id },
+          ...(offer.promoCode ? [{ appliedPromoCode: String(offer.promoCode).trim().toUpperCase() }] : []),
+        ],
+      });
+    }
+
+    const evaluation = evaluateOfferConditions({
+      offer,
+      totalAmountPaise: totalAmount,
+      selectedServiceIds: Array.isArray(serviceIds) ? serviceIds : [],
+      customerRedemptionsCount,
+    });
+
+    if (!evaluation.eligible) {
+      return res.status(400).json({
+        success: false,
+        message: evaluation.reason || 'Offer conditions not met for this booking',
+      });
+    }
 
     res.status(200).json({
       success: true,
@@ -169,8 +208,21 @@ exports.validateOffer = async (req, res, next) => {
         title: offer.title,
         details: offer.details || '',
         promoCode: (offer.promoCode || normalizedCode).trim().toUpperCase(),
-        discountPercentage: pct,
-        discountAmount,
+        offerType: evaluation.offerType,
+        discountValue: evaluation.discountValue,
+        discountPercentage:
+          evaluation.offerType === 'percentage' ? evaluation.discountValue : 0,
+        minBill: Number(offer.minBill) || 0,
+        maxDiscount: offer.maxDiscount || null,
+        customerLimit: offer.customerLimit || null,
+        usedCount: Number(offer.usedCount) || 0,
+        applicableServiceIds: offer.applicableServiceIds || [],
+        termsAndConditions: offer.termsAndConditions?.length
+          ? offer.termsAndConditions
+          : READY_TO_USE_TERMS,
+        customTermsNote: offer.customTermsNote || '',
+        discountAmount: evaluation.discountAmountPaise,
+        finalAmount: evaluation.finalPayablePaise,
         salonId: offer.salonId || null,
       },
     });
@@ -200,9 +252,40 @@ exports.getAdminBanners = async (req, res, next) => {
  * Create new promotional banner (Admin)
  * POST /api/v1/banners/admin
  */
+const ALLOWED_ADMIN_BANNER_FIELDS = [
+  'title',
+  'subtitle',
+  'details',
+  'tag',
+  'ctaText',
+  'imageUrl',
+  'promoCode',
+  'discountPercentage',
+  'city',
+  'cities',
+  'isGlobal',
+  'isActive',
+  'priority',
+  'startDate',
+  'endDate',
+  'salonId',
+  'actionType',
+  'actionTarget',
+  'backgroundColor',
+  'textColor',
+];
+
+function pickAdminBannerFields(raw = {}) {
+  const picked = {};
+  for (const field of ALLOWED_ADMIN_BANNER_FIELDS) {
+    if (raw[field] !== undefined) picked[field] = raw[field];
+  }
+  return picked;
+}
+
 exports.createBanner = async (req, res, next) => {
   try {
-    const body = { ...req.body };
+    const body = pickAdminBannerFields(req.body);
     const normCity = normalizeCity(body.city);
     if (body.isGlobal === undefined) {
       body.isGlobal = !normCity && (!Array.isArray(body.cities) || body.cities.length === 0);
@@ -227,7 +310,7 @@ exports.createBanner = async (req, res, next) => {
  */
 exports.updateBanner = async (req, res, next) => {
   try {
-    const body = { ...req.body };
+    const body = pickAdminBannerFields(req.body);
     if (body.city !== undefined) {
       const normCity = normalizeCity(body.city);
       body.cities = normCity ? [normCity] : [];
@@ -298,7 +381,7 @@ exports.trackBannerClick = async (req, res, next) => {
 
 // ── Salon-scoped Offer CRUD (Salon Panel) ───────────────────────────────────
 
-function sanitizeSalonOfferPayload(body) {
+function sanitizeSalonOfferPayload(body, { isCreate = false } = {}) {
   const payload = {};
   if (body.title !== undefined) payload.title = String(body.title).trim();
   if (body.subtitle !== undefined) payload.subtitle = String(body.subtitle).trim();
@@ -310,19 +393,63 @@ function sanitizeSalonOfferPayload(body) {
     const code = String(body.promoCode).trim().toUpperCase();
     payload.promoCode = code || undefined;
   }
-  if (body.discountPercentage !== undefined) {
-    const pct = Number(body.discountPercentage);
-    if (!Number.isFinite(pct) || pct < 1 || pct > 90) {
-      const err = new Error('Discount percentage must be between 1 and 90');
-      err.statusCode = 400;
-      throw err;
-    }
-    payload.discountPercentage = Math.round(pct);
+
+  const offerType = body.offerType === 'fixed' ? 'fixed' : 'percentage';
+  payload.offerType = offerType;
+
+  if (body.discountValue !== undefined || body.discountPercentage !== undefined) {
+    const rawVal =
+      body.discountValue !== undefined
+        ? Number(body.discountValue)
+        : Number(body.discountPercentage);
+    payload.discountValue = rawVal;
+    payload.discountPercentage = offerType === 'percentage' ? Math.round(rawVal) : 0;
   }
+
+  if (body.minBill !== undefined) {
+    payload.minBill = body.minBill === '' || body.minBill === null ? 0 : Number(body.minBill);
+  }
+  if (body.maxDiscount !== undefined) {
+    payload.maxDiscount =
+      body.maxDiscount === '' || body.maxDiscount === null ? null : Number(body.maxDiscount);
+  }
+  if (Array.isArray(body.applicableServiceIds)) {
+    payload.applicableServiceIds = body.applicableServiceIds.filter((id) =>
+      mongoose.Types.ObjectId.isValid(String(id))
+    );
+  }
+  if (body.customerLimit !== undefined) {
+    payload.customerLimit =
+      body.customerLimit === '' || body.customerLimit === null
+        ? null
+        : parseInt(body.customerLimit, 10);
+  }
+  if (body.oneTimePerCustomer !== undefined) {
+    payload.oneTimePerCustomer = Boolean(body.oneTimePerCustomer);
+  }
+  if (Array.isArray(body.termsAndConditions)) {
+    payload.termsAndConditions = body.termsAndConditions
+      .map((t) => String(t).trim())
+      .filter(Boolean);
+  } else if (isCreate) {
+    payload.termsAndConditions = READY_TO_USE_TERMS;
+  }
+  if (body.customTermsNote !== undefined) {
+    payload.customTermsNote = String(body.customTermsNote).trim();
+  }
+
   if (body.city !== undefined) payload.city = String(body.city).trim();
   if (body.isActive !== undefined) payload.isActive = Boolean(body.isActive);
   if (body.startDate !== undefined) payload.startDate = body.startDate ? new Date(body.startDate) : null;
   if (body.endDate !== undefined) payload.endDate = body.endDate ? new Date(body.endDate) : null;
+
+  const check = validateOfferPayloadRules(payload);
+  if (!check.valid) {
+    const err = new Error(check.message);
+    err.statusCode = 400;
+    throw err;
+  }
+
   return payload;
 }
 
@@ -332,8 +459,12 @@ exports.getMySalonOffers = async (req, res, next) => {
     if (!salonId) {
       return res.status(403).json({ success: false, message: 'No salon associated with this account' });
     }
-    const offers = await Banner.find({ salonId }).sort({ createdAt: -1 });
-    res.status(200).json({ success: true, count: offers.length, data: offers });
+    const offers = await Banner.find({ salonId }).sort({ createdAt: -1 }).lean();
+    const withStatus = offers.map((o) => ({
+      ...o,
+      computedStatus: computeOfferStatus(o),
+    }));
+    res.status(200).json({ success: true, count: withStatus.length, data: withStatus });
   } catch (error) {
     next(error);
   }
@@ -346,12 +477,23 @@ exports.createMySalonOffer = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'No salon associated with this account' });
     }
 
-    const payload = sanitizeSalonOfferPayload(req.body);
+    const payload = sanitizeSalonOfferPayload(req.body, { isCreate: true });
     if (!payload.title) {
       return res.status(400).json({ success: false, message: 'Offer title is required' });
     }
-    if (!payload.discountPercentage) {
-      return res.status(400).json({ success: false, message: 'Discount percentage (1-90) is required' });
+
+    if (payload.promoCode) {
+      const escaped = payload.promoCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const dup = await Banner.findOne({
+        salonId,
+        promoCode: new RegExp(`^${escaped}$`, 'i'),
+      }).lean();
+      if (dup) {
+        return res.status(400).json({
+          success: false,
+          message: `Coupon code "${payload.promoCode}" already exists for your salon`,
+        });
+      }
     }
 
     const salon = await Salon.findById(salonId).select('name');
@@ -371,10 +513,21 @@ exports.createMySalonOffer = async (req, res, next) => {
       targetType: 'SALON',
       targetId: String(salonId),
       createdByRole: 'salon',
+      auditLog: [
+        {
+          action: 'created',
+          changedBy: req.user?.userId || null,
+          changedAt: new Date(),
+          summary: `Created ${payload.offerType} offer (${payload.discountValue})`,
+        },
+      ],
     });
 
     await clearBannerCache();
-    res.status(201).json({ success: true, data: offer });
+    res.status(201).json({
+      success: true,
+      data: { ...offer.toObject(), computedStatus: computeOfferStatus(offer) },
+    });
   } catch (error) {
     if (error.statusCode) {
       return res.status(error.statusCode).json({ success: false, message: error.message });
@@ -390,7 +543,22 @@ exports.updateMySalonOffer = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'No salon associated with this account' });
     }
 
-    const payload = sanitizeSalonOfferPayload(req.body);
+    const payload = sanitizeSalonOfferPayload(req.body, { isCreate: false });
+    if (payload.promoCode) {
+      const escaped = payload.promoCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const dup = await Banner.findOne({
+        salonId,
+        _id: { $ne: req.params.id },
+        promoCode: new RegExp(`^${escaped}$`, 'i'),
+      }).lean();
+      if (dup) {
+        return res.status(400).json({
+          success: false,
+          message: `Coupon code "${payload.promoCode}" is already used by another offer`,
+        });
+      }
+    }
+
     const { cities: branchCities, primaryCity } = await getSalonBranchCities(salonId);
     const explicitNorm = normalizeCity(payload.city);
     payload.cities = explicitNorm ? [explicitNorm] : branchCities;
@@ -399,7 +567,17 @@ exports.updateMySalonOffer = async (req, res, next) => {
 
     const offer = await Banner.findOneAndUpdate(
       { _id: req.params.id, salonId },
-      payload,
+      {
+        $set: payload,
+        $push: {
+          auditLog: {
+            action: 'updated',
+            changedBy: req.user?.userId || null,
+            changedAt: new Date(),
+            summary: `Updated offer fields (${Object.keys(payload).join(', ')})`,
+          },
+        },
+      },
       { new: true, runValidators: true }
     );
 
@@ -408,7 +586,10 @@ exports.updateMySalonOffer = async (req, res, next) => {
     }
 
     await clearBannerCache();
-    res.status(200).json({ success: true, data: offer });
+    res.status(200).json({
+      success: true,
+      data: { ...offer.toObject(), computedStatus: computeOfferStatus(offer) },
+    });
   } catch (error) {
     if (error.statusCode) {
       return res.status(error.statusCode).json({ success: false, message: error.message });
