@@ -146,6 +146,7 @@ function validateOfferPayloadRules(payload = {}) {
 function evaluateOfferConditions({
   offer,
   totalAmountPaise = 0,
+  eligibleAmountPaise = null,
   selectedServiceIds = [],
   customerRedemptionsCount = 0,
   now = new Date(),
@@ -188,8 +189,9 @@ function evaluateOfferConditions({
     ? selectedServiceIds.map((id) => String(id))
     : [];
 
-  if (applicableIds.length > 0 && selectedIds.length > 0) {
-    const hasMatchingService = selectedIds.some((id) => applicableIds.includes(id));
+  if (applicableIds.length > 0) {
+    const hasMatchingService =
+      selectedIds.length > 0 && selectedIds.some((id) => applicableIds.includes(id));
     if (!hasMatchingService) {
       return {
         eligible: false,
@@ -202,6 +204,10 @@ function evaluateOfferConditions({
   }
 
   const basePaise = Math.max(0, Math.round(Number(totalAmountPaise) || 0));
+  const discountBasePaise =
+    applicableIds.length > 0 && eligibleAmountPaise !== null && eligibleAmountPaise !== undefined
+      ? Math.min(basePaise, Math.max(0, Math.round(Number(eligibleAmountPaise) || 0)))
+      : basePaise;
   const minBillInr = Number(offer.minBill) || 0;
   const minBillPaise = Math.round(minBillInr * 100);
   if (minBillPaise > 0 && basePaise < minBillPaise) {
@@ -223,15 +229,15 @@ function evaluateOfferConditions({
   let discountAmountPaise = 0;
   if (offerType === 'fixed') {
     const fixedPaise = Math.max(0, Math.round(rawValue * 100));
-    discountAmountPaise = Math.min(basePaise, fixedPaise);
+    discountAmountPaise = Math.min(discountBasePaise, fixedPaise);
   } else {
     const pct = Math.max(0, Math.min(100, rawValue));
-    discountAmountPaise = Math.round((basePaise * pct) / 100);
+    discountAmountPaise = Math.round((discountBasePaise * pct) / 100);
     const maxDiscInr = Number(offer.maxDiscount);
     if (Number.isFinite(maxDiscInr) && maxDiscInr > 0) {
       discountAmountPaise = Math.min(discountAmountPaise, Math.round(maxDiscInr * 100));
     }
-    discountAmountPaise = Math.min(basePaise, discountAmountPaise);
+    discountAmountPaise = Math.min(discountBasePaise, discountAmountPaise);
   }
 
   return {

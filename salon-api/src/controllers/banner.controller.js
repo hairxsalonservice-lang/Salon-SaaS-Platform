@@ -181,7 +181,7 @@ exports.validateOffer = async (req, res, next) => {
         customerId: callerUserId,
         status: { $nin: ['CANCELLED', 'NO_SHOW'] },
         $or: [
-          { appliedBannerId: offer._id },
+          { appliedOfferId: offer._id },
           ...(offer.promoCode ? [{ appliedPromoCode: String(offer.promoCode).trim().toUpperCase() }] : []),
         ],
       });

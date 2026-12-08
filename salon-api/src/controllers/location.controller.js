@@ -151,7 +151,6 @@ const reverseGeocode = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to reverse geocode location",
-      error: error.message,
     });
   }
 };
@@ -285,7 +284,6 @@ const searchLocations = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to search locations",
-      error: error.message,
     });
   }
 };
@@ -529,7 +527,6 @@ const getPlaceDetails = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch place details",
-      error: error.message,
     });
   }
 };

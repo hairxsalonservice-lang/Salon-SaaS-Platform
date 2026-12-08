@@ -77,6 +77,19 @@ const resolveNamingContext = async ({ salonId, branchId }) => {
 /**
  * Handle single file upload
  */
+function assertCategoryAllowed(category, role) {
+  if (category === "platform-banners" && role !== "superadmin") {
+    const err = new Error("Only superadmins can upload platform banners");
+    err.statusCode = 403;
+    throw err;
+  }
+  if (role === "customer" && !["avatars", "misc"].includes(category)) {
+    const err = new Error("Customers may only upload avatars");
+    err.statusCode = 403;
+    throw err;
+  }
+}
+
 const uploadSingle = async (req, res, next) => {
   try {
     if (!req.file) {
@@ -90,6 +103,7 @@ const uploadSingle = async (req, res, next) => {
       category: req.query.category || req.body.category,
       folder: req.query.folder || req.body.folder,
     });
+    assertCategoryAllowed(category, req.user?.role);
     const { userId, salonId } = req.user || {};
     const branchId = await resolveBranchId({
       requestedBranchId: req.query.branchId || req.body.branchId,
@@ -147,6 +161,7 @@ const uploadMultiple = async (req, res, next) => {
       category: req.query.category || req.body.category,
       folder: req.query.folder || req.body.folder,
     });
+    assertCategoryAllowed(category, req.user?.role);
     const { userId, salonId } = req.user || {};
     const branchId = await resolveBranchId({
       requestedBranchId: req.query.branchId || req.body.branchId,

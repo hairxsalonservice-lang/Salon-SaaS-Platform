@@ -74,7 +74,8 @@ const createAppointment = async ({
     (allowBookedByActor &&
       slot.reservedBy &&
       String(slot.reservedBy) === String(actorId) &&
-      ['RESERVED', 'BOOKED'].includes(slot.status)) ||
+      ['RESERVED', 'BOOKED'].includes(slot.status) &&
+      !slot.appointmentId) ||
     (slot.status === 'RESERVED' &&
       slot.reservedAt &&
       slot.reservedAt < staleReservationCutoff &&
@@ -148,6 +149,7 @@ const createAppointment = async ({
     }
   };
 
+  let releaseOfferLock = null;
   try {
     // --------------------------------
     // Step 3 — validate service(s)
@@ -249,7 +251,29 @@ const createAppointment = async ({
       appliedOffer = candidates[0] || null;
     }
 
+    let offerLockKey = null;
+    releaseOfferLock = async () => {
+      if (offerLockKey && redis) {
+        try {
+          await redis.del(offerLockKey);
+        } catch (_) {}
+      }
+    };
+
     if (appliedOffer) {
+      if (customerId && appliedOffer.oneTimePerCustomer !== false && redis) {
+        offerLockKey = `lock:offer:${appliedOffer._id}:customer:${customerId}`;
+        try {
+          const ok = await redis.set(offerLockKey, '1', 'NX', 'EX', 15);
+          if (!ok) {
+            throw new AppError('Offer redemption is already in progress for this account', 409);
+          }
+        } catch (lockErr) {
+          if (lockErr instanceof AppError) throw lockErr;
+          offerLockKey = null;
+        }
+      }
+
       let customerRedemptionsCount = 0;
       if (customerId && appliedOffer.oneTimePerCustomer !== false) {
         customerRedemptionsCount = await Appointment.countDocuments({
@@ -264,15 +288,28 @@ const createAppointment = async ({
         });
       }
 
+      const applicableIds = Array.isArray(appliedOffer.applicableServiceIds)
+        ? appliedOffer.applicableServiceIds.map((id) => String(id))
+        : [];
+      const eligibleAmountPaise =
+        applicableIds.length > 0
+          ? services
+              .filter((s) => applicableIds.includes(String(s._id)))
+              .reduce((sum, s) => sum + (s.price ?? 0), 0)
+          : originalPrice;
+
       const evaluation = evaluateOfferConditions({
         offer: appliedOffer,
         totalAmountPaise: originalPrice,
+        eligibleAmountPaise,
         selectedServiceIds: serviceIdList,
         customerRedemptionsCount,
         now,
       });
 
       if (!evaluation.eligible) {
+        await releaseOfferLock();
+        offerLockKey = null;
         if (offerId || (promoCode && typeof promoCode === 'string' && promoCode.trim())) {
           throw new AppError(evaluation.reason || 'Offer conditions not met', 400);
         }
@@ -359,6 +396,7 @@ const createAppointment = async ({
             {
               reservedBy: actorId,
               status: { $in: ['RESERVED', 'BOOKED'] },
+              appointmentId: null,
             },
             {
               status: 'RESERVED',
@@ -453,15 +491,17 @@ const createAppointment = async ({
           session: sess,
         });
         if (appliedOffer?._id && discountAmount > 0) {
+          const limit = Number(appliedOffer.customerLimit);
           const limitFilter =
-            Number(appliedOffer.customerLimit) > 0
-              ? { usedCount: { $lt: Number(appliedOffer.customerLimit) } }
-              : {};
-          await Banner.updateOne(
+            Number.isFinite(limit) && limit > 0 ? { usedCount: { $lt: limit } } : {};
+          const upd = await Banner.updateOne(
             { _id: appliedOffer._id, ...limitFilter },
             { $inc: { usedCount: 1 } },
             { session: sess },
           );
+          if (Number.isFinite(limit) && limit > 0 && upd.modifiedCount === 0) {
+            throw new AppError('This offer has reached its maximum customer redemption limit', 409);
+          }
         }
         appointment = created[0];
 
@@ -526,6 +566,19 @@ const createAppointment = async ({
             );
           }
           acquiredSlotIds.push(acquired._id);
+        }
+
+        if (appliedOffer?._id && discountAmount > 0) {
+          const limit = Number(appliedOffer.customerLimit);
+          const limitFilter =
+            Number.isFinite(limit) && limit > 0 ? { usedCount: { $lt: limit } } : {};
+          const upd = await Banner.updateOne(
+            { _id: appliedOffer._id, ...limitFilter },
+            { $inc: { usedCount: 1 } },
+          );
+          if (Number.isFinite(limit) && limit > 0 && upd.modifiedCount === 0) {
+            throw new AppError('This offer has reached its maximum customer redemption limit', 409);
+          }
         }
 
         appointment = await Appointment.create(appointmentDoc);
@@ -643,6 +696,7 @@ const createAppointment = async ({
 
     return { appointment, slot, services, primaryService };
   } finally {
+    if (typeof releaseOfferLock === 'function') await releaseOfferLock();
     await releaseLock();
   }
 };
