@@ -11,6 +11,8 @@ import {
   Clock,
   ClipboardCheck,
   Image as ImageIcon,
+  CalendarCheck,
+  X,
 } from "lucide-react";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 
@@ -26,7 +28,9 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/salons", label: "Salons", icon: Building2 },
   { path: "/owners", label: "Owners", icon: UserCog },
   { path: "/customers", label: "Customers", icon: Users },
+  { path: "/bookings", label: "Bookings", icon: CalendarCheck },
   { path: "/banners", label: "Banners & Offers", icon: ImageIcon },
+  { path: "/admins", label: "Admins", icon: Shield },
   { path: "/growth", label: "Growth", icon: TrendingUp },
   { path: "/activity", label: "Activity", icon: Clock },
 ];
@@ -35,15 +39,24 @@ interface SidebarProps {
   currentPath: string;
   name: string;
   email: string;
+  isOpen?: boolean;
+  onClose?: () => void;
   onNavigate: (path: string) => void;
   onLogout: () => void;
 }
 
-export default function Sidebar({ currentPath, name, email, onNavigate, onLogout }: SidebarProps) {
+export default function Sidebar({ currentPath, name, email, isOpen = false, onClose, onNavigate, onLogout }: SidebarProps) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 w-56 bg-ink flex flex-col">
+    <>
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
+          onClick={onClose}
+        />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-50 w-56 bg-ink flex flex-col transform transition-transform duration-200 ease-out lg:translate-x-0 ${isOpen ? "translate-x-0" : "-translate-x-full"}`}>
       {/* Brand */}
-      <div className="px-5 pt-6 pb-5">
+      <div className="px-5 pt-6 pb-5 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/logo.png" alt="HairX Logo" className="w-8 h-8 rounded-lg object-contain bg-black p-0.5 shrink-0" />
           <div>
@@ -51,6 +64,15 @@ export default function Sidebar({ currentPath, name, email, onNavigate, onLogout
             <p className="text-[9px] text-amber-500 uppercase tracking-wider font-semibold">SuperAdmin Panel</p>
           </div>
         </div>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="lg:hidden text-muted hover:text-white p-1"
+            aria-label="Close navigation menu"
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
 
       {/* Nav */}
@@ -91,5 +113,6 @@ export default function Sidebar({ currentPath, name, email, onNavigate, onLogout
         </div>
       </div>
     </aside>
+    </>
   );
 }

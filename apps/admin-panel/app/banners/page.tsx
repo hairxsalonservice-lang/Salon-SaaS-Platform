@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import apiClient from "@/lib/api-client";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import {
   Plus,
   Trash2,
@@ -176,13 +177,15 @@ export default function BannersPage() {
       setEditingBanner(null);
       fetchBanners();
     } catch (err: any) {
-      console.error("Banner save error:", err);
       const msg = err?.response?.data?.message || err?.message || "Failed to save banner";
-      alert(`Failed to save banner: ${msg}`);
+      setNotice({ title: "Save Failed", message: `Failed to save banner: ${msg}` });
     } finally {
       setSubmitting(false);
     }
   };
+
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const handleToggleActive = async (id: string, currentStatus: boolean) => {
     try {
@@ -190,18 +193,24 @@ export default function BannersPage() {
       setBanners((prev) =>
         prev.map((b) => (b._id === id ? { ...b, isActive: !currentStatus } : b))
       );
-    } catch (err) {
-      alert("Failed to update status");
+    } catch {
+      setNotice({ title: "Update Failed", message: "Failed to update banner status." });
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this promo banner?")) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteBanner = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     try {
       await apiClient.delete(`/admin/banners/${id}`);
       setBanners((prev) => prev.filter((b) => b._id !== id));
-    } catch (err) {
-      alert("Failed to delete banner");
+    } catch {
+      setNotice({ title: "Delete Failed", message: "Failed to delete banner." });
     }
   };
 
@@ -602,6 +611,26 @@ export default function BannersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetId)}
+        title="Delete Promo Banner"
+        message="Are you sure you want to delete this promo banner? It will be removed from the customer app immediately."
+        confirmLabel="Delete Banner"
+        onConfirm={confirmDeleteBanner}
+        onCancel={() => setDeleteTargetId(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(notice)}
+        title={notice?.title || "Notice"}
+        message={notice?.message || ""}
+        confirmLabel="OK"
+        variant="primary"
+        hideCancel
+        onConfirm={() => setNotice(null)}
+        onCancel={() => setNotice(null)}
+      />
     </div>
   );
 }

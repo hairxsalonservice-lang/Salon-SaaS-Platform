@@ -39,6 +39,16 @@ export const hydrateAuth = createAsyncThunk("auth/hydrate", async (_, { rejectWi
   }
 });
 
+export const logoutThunk = createAsyncThunk("auth/logout", async () => {
+  try {
+    await apiClient.post("/auth/logout");
+  } catch {
+    // ignore — clear locally regardless
+  } finally {
+    tokenStorage.clearTokens();
+  }
+});
+
 const authSlice = createSlice({
   name: "auth",
   initialState,
@@ -68,6 +78,11 @@ const authSlice = createSlice({
         state.isLoading = false;
         state.user = null;
         state.isAuthenticated = false;
+      })
+      .addCase(logoutThunk.fulfilled, (state) => {
+        state.user = null;
+        state.isAuthenticated = false;
+        state.error = null;
       });
   },
 });

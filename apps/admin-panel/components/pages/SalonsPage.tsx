@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import apiClient from '@/lib/api-client'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 import {
   Search,
   Plus,
@@ -21,8 +23,6 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 
-import SalonDetailsView from '@/components/pages/SalonDetailsView'
-
 interface SalonItem {
   _id: string
   name: string
@@ -39,16 +39,17 @@ interface SalonItem {
 }
 
 export default function SalonsPage() {
+  const router = useRouter()
   const [salons, setSalons]           = useState<SalonItem[]>([])
   const [loading, setLoading]         = useState(true)
   const [search, setSearch]           = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [viewMode, setViewMode]       = useState<'table' | 'grid'>('table')
-  const [selected, setSelected]       = useState<SalonItem | null>(null)
   const [showAdd, setShowAdd]         = useState(false)
   const [deactivateId, setDeactivateId] = useState<string | null>(null)
   const [deactivateReason, setDeactivateReason] = useState('')
   const [togglingId, setTogglingId]   = useState<string | null>(null)
+  const [notice, setNotice]           = useState<{ title: string; message: string } | null>(null)
 
   // Platform Summary Metrics State
   const [summary, setSummary] = useState({
@@ -118,7 +119,7 @@ export default function SalonsPage() {
   }
 
   const handleRowClick = (s: SalonItem) => {
-    setSelected(s)
+    router.push(`/salons/${s._id}`)
   }
 
   async function handleToggleStatus(s: SalonItem) {
@@ -138,7 +139,7 @@ export default function SalonsPage() {
       })
       fetchSalons()
     } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to activate salon')
+      setNotice({ title: 'Activation Failed', message: err?.response?.data?.message || 'Failed to activate salon' })
     } finally {
       setTogglingId(null)
     }
@@ -154,22 +155,10 @@ export default function SalonsPage() {
       setDeactivateId(null)
       fetchSalons()
     } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to deactivate salon')
+      setNotice({ title: 'Deactivation Failed', message: err?.response?.data?.message || 'Failed to deactivate salon' })
     } finally {
       setTogglingId(null)
     }
-  }
-
-  if (selected) {
-    return (
-      <SalonDetailsView
-        salonId={selected._id}
-        onBack={() => {
-          setSelected(null)
-          fetchSalons()
-        }}
-      />
-    )
   }
 
   return (
@@ -192,7 +181,7 @@ export default function SalonsPage() {
           </div>
           <div>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Salons</p>
-            <p className="text-base font-extrabold text-emerald-600">{summary.activeSalons || totalCount}</p>
+            <p className="text-base font-extrabold text-emerald-600">{summary.activeSalons ?? 0}</p>
           </div>
         </div>
 
@@ -246,7 +235,7 @@ export default function SalonsPage() {
                 statusFilter === 'ACTIVE' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              Active ({summary.activeSalons || totalCount})
+              Active ({summary.activeSalons ?? 0})
             </button>
             <button
               onClick={() => setStatusFilter('INACTIVE')}
@@ -619,6 +608,17 @@ export default function SalonsPage() {
           onClose={() => setShowAdd(false)}
         />
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(notice)}
+        title={notice?.title || 'Notice'}
+        message={notice?.message || ''}
+        confirmLabel="OK"
+        variant="primary"
+        hideCancel
+        onConfirm={() => setNotice(null)}
+        onCancel={() => setNotice(null)}
+      />
     </div>
   )
 }

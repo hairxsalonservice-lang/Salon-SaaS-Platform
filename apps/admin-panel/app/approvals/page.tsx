@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import apiClient from "@/lib/api-client";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import {
   RefreshCw,
   Check,
@@ -39,16 +40,19 @@ export default function ApprovalsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [status, setStatus] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("PENDING");
   const [selectedRequest, setSelectedRequest] = useState<OwnerRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ id: string; action: "approve" | "reject" } | null>(null);
 
   const fetchRequests = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const { data } = await apiClient.get("/admin/owner-requests", {
         params: { status },
       });
       setRequests(data.data?.requests || []);
-    } catch (err) {
-      console.error("Failed to fetch owner requests:", err);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Failed to load owner applications.");
       setRequests([]);
     } finally {
       setLoading(false);
@@ -59,32 +63,26 @@ export default function ApprovalsPage() {
     fetchRequests();
   }, [fetchRequests]);
 
-  async function runAction(id: string, action: "approve" | "reject") {
-    const note =
-      action === "reject"
-        ? prompt("Reason for rejection (included in notification email, optional):") ?? ""
-        : undefined;
+  function runAction(id: string, action: "approve" | "reject") {
+    setConfirmAction({ id, action });
+  }
 
-    if (action === "reject" && note === undefined) return;
-
-    if (action === "approve") {
-      const ok = confirm(
-        "Approve this owner registration? This will instantly generate the owner account and activate their salon panel.",
-      );
-      if (!ok) return;
-    }
-
+  async function executeConfirmedAction(noteInput?: string) {
+    if (!confirmAction) return;
+    const { id, action } = confirmAction;
+    setConfirmAction(null);
     setBusyId(id);
+    setError(null);
     try {
       await apiClient.post(`/admin/owner-requests/${id}/${action}`, {
-        ...(note !== undefined ? { note: note.trim() || null } : {}),
+        ...(action === "reject" ? { note: (noteInput || "").trim() || null } : {}),
       });
       if (selectedRequest?._id === id) {
         setSelectedRequest(null);
       }
       fetchRequests();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Action failed");
+      setError(err?.response?.data?.message || "Action failed");
     } finally {
       setBusyId(null);
     }
@@ -438,6 +436,28 @@ export default function ApprovalsPage() {
           </div>
         </div>
       )}
+
+      {error && (
+        <div className="flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-xs font-semibold">
+          <span>{error}</span>
+          <button onClick={fetchRequests} className="underline font-bold">Retry</button>
+        </div>
+      )}
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.action === "approve" ? "Approve Owner Application" : "Reject Owner Application"}
+        message={
+          confirmAction?.action === "approve"
+            ? "Approve this owner registration? This will instantly generate the owner account and activate their salon panel."
+            : "Provide an optional reason for rejection (included in the notification email)."
+        }
+        confirmLabel={confirmAction?.action === "approve" ? "Approve" : "Reject"}
+        variant={confirmAction?.action === "approve" ? "primary" : "danger"}
+        promptPlaceholder={confirmAction?.action === "reject" ? "Reason for rejection (optional)..." : undefined}
+        onConfirm={executeConfirmedAction}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

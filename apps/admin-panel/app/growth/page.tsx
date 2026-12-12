@@ -14,14 +14,16 @@ interface GrowthItem {
 export default function GrowthPage() {
   const [growth, setGrowth] = useState<GrowthItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   async function fetchGrowth() {
     setLoading(true);
+    setError(null);
     try {
       const { data } = await apiClient.get("/admin/growth");
       setGrowth(data.data?.growth || []);
-    } catch (err) {
-      console.error("Failed to fetch growth stats", err);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Failed to load growth analytics.");
     } finally {
       setLoading(false);
     }
@@ -97,10 +99,23 @@ export default function GrowthPage() {
       </div>
 
       {/* Monthly Breakdown Container with Height Containment */}
+      {error && (
+        <div className="flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-xs font-semibold">
+          <span>{error}</span>
+          <button onClick={fetchGrowth} className="underline font-bold">Retry</button>
+        </div>
+      )}
+
       {loading ? (
         <div className="bg-white border border-slate-200/80 rounded-2xl p-10 text-center space-y-2 shadow-xs">
           <RefreshCw size={24} className="animate-spin text-indigo-600 mx-auto" />
           <p className="text-xs font-bold text-slate-600">Calculating platform growth analytics...</p>
+        </div>
+      ) : growth.length === 0 ? (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-12 text-center space-y-2 shadow-xs">
+          <BarChart2 size={28} className="text-slate-300 mx-auto" />
+          <p className="text-sm font-bold text-slate-700">No growth data available yet</p>
+          <p className="text-xs text-slate-400">Monthly salon, customer, and booking trends will appear here.</p>
         </div>
       ) : (
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex-1 max-h-[calc(100vh-175px)] overflow-y-auto">

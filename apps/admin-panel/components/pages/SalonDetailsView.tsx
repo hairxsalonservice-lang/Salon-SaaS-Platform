@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import apiClient from "@/lib/api-client";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import {
   ArrowLeft,
   Building2,
@@ -141,10 +142,17 @@ export default function SalonDetailsView({
   }
 
   async function handleSave() {
+    if (!editForm.name.trim()) {
+      setSaveError("Salon name is required.");
+      return;
+    }
     setSaving(true);
     setSaveError("");
     try {
-      await apiClient.patch(`/admin/salons/${salonId}`, editForm);
+      await apiClient.patch(`/admin/salons/${salonId}`, {
+        ...editForm,
+        name: editForm.name.trim(),
+      });
       setEditing(false);
       fetchAll();
     } catch (err: any) {
@@ -153,6 +161,8 @@ export default function SalonDetailsView({
       setSaving(false);
     }
   }
+
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
 
   async function handleToggleBranch(branchId: string, isCurrentlyActive: boolean) {
     if (isCurrentlyActive) {
@@ -170,7 +180,7 @@ export default function SalonDetailsView({
       });
       fetchAll();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to activate branch");
+      setNotice({ title: "Activation Failed", message: err.response?.data?.message || "Failed to activate branch" });
     } finally {
       setTogglingBranch(false);
     }
@@ -189,7 +199,7 @@ export default function SalonDetailsView({
       setDeactivateBranchId(null);
       fetchAll();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to deactivate branch");
+      setNotice({ title: "Deactivation Failed", message: err.response?.data?.message || "Failed to deactivate branch" });
     } finally {
       setTogglingBranch(false);
     }
@@ -615,7 +625,7 @@ export default function SalonDetailsView({
                       </td>
                       <td className="px-6 py-4 text-slate-600">{s.email}</td>
                       <td className="px-6 py-4 text-slate-600 font-semibold font-mono">
-                        {s.phone ? (s.phone.trim().length <= 7 ? "•••••••" : "•••••••" + s.phone.trim().slice(7)) : "—"}
+                        {s.phone ? (s.phone.trim().length <= 4 ? "••••" : "••••••" + s.phone.trim().slice(-4)) : "—"}
                       </td>
                       <td className="px-6 py-4">
                         <span
@@ -820,6 +830,17 @@ export default function SalonDetailsView({
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(notice)}
+        title={notice?.title || "Notice"}
+        message={notice?.message || ""}
+        confirmLabel="OK"
+        variant="primary"
+        hideCancel
+        onConfirm={() => setNotice(null)}
+        onCancel={() => setNotice(null)}
+      />
     </div>
   );
 }

@@ -26,7 +26,9 @@ const getPlatformStats = async (req, res, next) => {
       totalStaff,
       totalCustomers,
       totalAppointments,
-      completedAppointments
+      completedAppointments,
+      pendingOwnerRequests,
+      revenueAgg
     ] = await Promise.all([
       Salon.countDocuments({}),
       Salon.countDocuments({ isActive: true }),
@@ -48,12 +50,21 @@ const getPlatformStats = async (req, res, next) => {
         return User.countDocuments({ role: customerRole?._id, isActive: true })
       }),
       Appointment.countDocuments({}),
-      Appointment.countDocuments({ status: 'COMPLETED' })
+      Appointment.countDocuments({ status: 'COMPLETED' }),
+      OwnerRegistrationRequest.countDocuments({ status: 'PENDING' }),
+      Appointment.aggregate([
+        { $match: { status: 'COMPLETED' } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$pricePaid', 0] } } } }
+      ])
     ])
+
+    const totalRevenue = revenueAgg?.[0]?.total || 0
 
     res.status(200).json({
       success: true,
       data: {
+        totalRevenue,
+        pendingOwnerRequests,
         salons: { total: totalSalons, active: activeSalons },
         branches: { total: totalBranches },
         owners: { total: totalOwners },

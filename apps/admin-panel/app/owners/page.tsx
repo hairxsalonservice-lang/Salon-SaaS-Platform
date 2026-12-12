@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import apiClient from "@/lib/api-client";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import {
   Search,
   RefreshCw,
@@ -79,8 +80,8 @@ export default function OwnersPage() {
           setTotalCount(list.length);
           setTotalPages(Math.ceil(list.length / targetLimit) || 1);
         }
-      } catch (err) {
-        console.error("Failed to fetch owners", err);
+      } catch (err: any) {
+        setNotice({ title: "Error", message: err?.response?.data?.message || "Failed to load owners." });
         setOwners([]);
       } finally {
         setLoading(false);
@@ -89,8 +90,13 @@ export default function OwnersPage() {
     [page, search, statusFilter, limit]
   );
 
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
+
   useEffect(() => {
-    fetchOwners(1, search, statusFilter, limit);
+    const t = setTimeout(() => {
+      fetchOwners(1, search, statusFilter, limit);
+    }, 250);
+    return () => clearTimeout(t);
   }, [search, statusFilter, limit]);
 
   const handlePageChange = (newPage: number) => {
@@ -107,7 +113,7 @@ export default function OwnersPage() {
   const handleDeactivateConfirm = async () => {
     if (!deactivatingOwner) return;
     if (!reason.trim()) {
-      alert("Please provide a reason for deactivation.");
+      setNotice({ title: "Reason Required", message: "Please provide a reason for deactivation." });
       return;
     }
 
@@ -121,7 +127,7 @@ export default function OwnersPage() {
       setReason("");
       fetchOwners();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to deactivate owner");
+      setNotice({ title: "Deactivation Failed", message: err.response?.data?.message || "Failed to deactivate owner" });
     } finally {
       setDeactivatingLoading(false);
     }
@@ -134,7 +140,7 @@ export default function OwnersPage() {
       });
       fetchOwners();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to activate owner");
+      setNotice({ title: "Activation Failed", message: err.response?.data?.message || "Failed to activate owner" });
     }
   };
 
@@ -177,7 +183,7 @@ export default function OwnersPage() {
         <div className="bg-white border border-slate-200/80 rounded-2xl p-3 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Owners</p>
-            <p className="text-base font-extrabold text-emerald-600 mt-0.5">{summary.activeOwners || totalCount}</p>
+            <p className="text-base font-extrabold text-emerald-600 mt-0.5">{summary.activeOwners ?? 0}</p>
           </div>
           <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
             <UserCheck size={16} />
@@ -246,7 +252,7 @@ export default function OwnersPage() {
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              Active ({summary.activeOwners || totalCount})
+              Active ({summary.activeOwners ?? 0})
             </button>
             <button
               onClick={() => setStatusFilter("inactive")}
@@ -588,6 +594,17 @@ export default function OwnersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(notice)}
+        title={notice?.title || "Notice"}
+        message={notice?.message || ""}
+        confirmLabel="OK"
+        variant="primary"
+        hideCancel
+        onConfirm={() => setNotice(null)}
+        onCancel={() => setNotice(null)}
+      />
     </div>
   );
 }

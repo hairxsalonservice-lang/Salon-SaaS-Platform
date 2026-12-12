@@ -97,7 +97,10 @@ export default function CustomersPage() {
   );
 
   useEffect(() => {
-    fetchCustomers(1, search, statusFilter, limit);
+    const t = setTimeout(() => {
+      fetchCustomers(1, search, statusFilter, limit);
+    }, 250);
+    return () => clearTimeout(t);
   }, [search, statusFilter, limit]);
 
   const handlePageChange = (newPage: number) => {
@@ -155,8 +158,8 @@ export default function CustomersPage() {
   const maskPhone = (phone?: string) => {
     if (!phone) return "—";
     const clean = phone.trim();
-    if (clean.length <= 7) return "•••••••";
-    return "•••••••" + clean.slice(7);
+    if (clean.length <= 4) return "••••";
+    return "••••••" + clean.slice(-4);
   };
 
   const getInitials = (name: string) => {
@@ -198,7 +201,7 @@ export default function CustomersPage() {
         <div className="bg-white border border-slate-200/80 rounded-2xl p-3 px-4 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Customers</p>
-            <p className="text-base font-extrabold text-emerald-600 mt-0.5">{summary.activeCustomers || totalCount}</p>
+            <p className="text-base font-extrabold text-emerald-600 mt-0.5">{summary.activeCustomers ?? 0}</p>
           </div>
           <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 font-bold">
             <UserCheck size={16} />
@@ -257,7 +260,7 @@ export default function CustomersPage() {
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              Active ({summary.activeCustomers || totalCount})
+              Active ({summary.activeCustomers ?? 0})
             </button>
             <button
               onClick={() => setStatusFilter("inactive")}

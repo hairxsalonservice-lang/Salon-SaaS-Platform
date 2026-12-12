@@ -41,13 +41,19 @@ function timeAgo(d: string): string {
 export default function ActivityPage() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchActivity = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const { data } = await apiClient.get("/admin/activity", { params: { limit: 50 } });
-      setActivities(data.data?.activities || []);
-    } catch {} finally { setLoading(false); }
+      const raw = data?.data;
+      setActivities(Array.isArray(raw) ? raw : (raw?.activities || []));
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Failed to load activity log.");
+      setActivities([]);
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { fetchActivity(); }, [fetchActivity]);
@@ -71,6 +77,13 @@ export default function ActivityPage() {
           <RefreshCw size={13} /> Refresh
         </button>
       </div>
+
+      {error && (
+        <div className="flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-xs font-semibold">
+          <span>{error}</span>
+          <button onClick={fetchActivity} className="underline font-bold">Retry</button>
+        </div>
+      )}
 
       {loading ? (
         <p className="text-center text-muted py-16 text-[13px]">Loading activity...</p>

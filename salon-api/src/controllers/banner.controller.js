@@ -269,6 +269,7 @@ const ALLOWED_ADMIN_BANNER_FIELDS = [
   'startDate',
   'endDate',
   'salonId',
+  'targetType',
   'actionType',
   'actionTarget',
   'backgroundColor',

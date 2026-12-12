@@ -5,6 +5,7 @@ import apiClient from '@/lib/api-client'
 import { AdminUser } from '@/lib/types'
 import Button from '@/components/ui/Button'
 import Modal from '@/components/ui/Modal'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 import { Input } from '@/components/ui/Input'
 import { ShieldCheck, Plus, Trash2, Mail, Loader2, Phone, AlertCircle } from 'lucide-react'
 
@@ -13,6 +14,7 @@ export default function AdminsPage() {
   const [loading, setLoading]     = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const [error, setError]         = useState('')
   const [form, setForm]           = useState({ name: '', email: '', password: '', phone: '' })
 
@@ -58,13 +60,19 @@ export default function AdminsPage() {
     }
   }
 
-  async function handleRemove(id: string) {
-    if (!confirm('Are you sure you want to delete this admin account?')) return
+  function handleRemove(id: string) {
+    setDeleteTargetId(id)
+  }
+
+  async function confirmRemoveAdmin() {
+    if (!deleteTargetId) return
+    const id = deleteTargetId
+    setDeleteTargetId(null)
     try {
       await apiClient.delete(`/admin/admins/${id}`)
       fetchAdmins()
     } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to delete admin')
+      setError(err?.response?.data?.message || 'Failed to delete admin')
     }
   }
 
@@ -186,6 +194,15 @@ export default function AdminsPage() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetId)}
+        title="Delete Admin Account"
+        message="Are you sure you want to delete this admin account? They will lose platform access immediately."
+        confirmLabel="Delete Admin"
+        onConfirm={confirmRemoveAdmin}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   )
 }

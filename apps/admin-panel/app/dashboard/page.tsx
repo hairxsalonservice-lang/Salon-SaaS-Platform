@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import apiClient from "@/lib/api-client";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import {
@@ -62,9 +63,11 @@ export default function DashboardPage() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchData = async () => {
     try {
+      setError(null);
       const [sRes, gRes, aRes] = await Promise.all([
         apiClient.get("/admin/stats"),
         apiClient.get("/admin/growth").catch(() => ({ data: { data: { growth: [] } } })),
@@ -77,8 +80,8 @@ export default function DashboardPage() {
       setStats(sRes.data?.data || null);
       setGrowth(gRes.data?.data?.growth || []);
       setActivity(actList);
-    } catch (err) {
-      console.error("Dashboard fetch error:", err);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Failed to load dashboard metrics.");
       setActivity([]);
     } finally {
       setLoading(false);
@@ -164,6 +167,14 @@ export default function DashboardPage() {
         </button>
       </div>
 
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 text-xs font-semibold">
+          <span>{error}</span>
+          <button onClick={handleRefresh} className="underline font-bold">Retry</button>
+        </div>
+      )}
+
       {/* Pending Approval Banner (Compact) */}
       {pendingRequests > 0 && (
         <div className="flex items-center justify-between gap-3 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-2.5">
@@ -173,13 +184,13 @@ export default function DashboardPage() {
               {pendingRequests} Owner Request{pendingRequests > 1 ? "s" : ""} Pending Review
             </p>
           </div>
-          <a
-            href="#owners"
+          <Link
+            href="/approvals"
             className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-all shrink-0 cursor-pointer"
           >
             <span>Review</span>
             <ArrowUpRight size={12} />
-          </a>
+          </Link>
         </div>
       )}
 
@@ -198,10 +209,10 @@ export default function DashboardPage() {
           <MetricCard
             title="Revenue"
             value={formatCurrency(revenue)}
-            subtext="Gross earnings"
+            subtext="Completed bookings"
             icon={<TrendingUp size={16} className="text-emerald-600" />}
             iconBg="bg-emerald-500/10 border-emerald-500/20"
-            badge="+14%"
+            badge="INR"
             badgeType="success"
           />
 
@@ -326,7 +337,7 @@ export default function DashboardPage() {
                         {/* Hover Tooltip Card */}
                         <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] px-2.5 py-1.5 rounded-lg shadow-xl opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none whitespace-nowrap z-20">
                           <span className="font-bold text-indigo-300">{g.month}: </span>
-                          <span>{g.newAppointments} appts • {g.newSalons} salons</span>
+                          <span>{g.newAppointments} appts • {g.newSalons} salons • {g.newCustomers} customers</span>
                         </div>
 
                         {/* Top metric badge above bar */}

@@ -15,6 +15,7 @@ interface BookingItem {
   services?: { serviceId?: { name?: string; price?: number; durationMinutes?: number } }[]
   date?: string
   startTime?: string
+  pricePaid?: number
   totalPrice?: number
   price?: number
   status?: string
@@ -84,7 +85,7 @@ export default function BookingsPage() {
     )
   })
 
-  const totalValue = filtered.reduce((sum, b) => sum + (b.totalPrice || b.price || 0), 0)
+  const totalValue = filtered.reduce((sum, b) => sum + (b.pricePaid ?? b.totalPrice ?? b.price ?? 0), 0)
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -149,7 +150,7 @@ export default function BookingsPage() {
                   const salonName = b.salonId?.name || 'Salon'
                   const branchName = b.branchId?.name || 'Main'
                   const staffName = b.staffId?.name || 'Unassigned'
-                  const priceVal = b.totalPrice || b.price || 0
+                  const priceVal = b.pricePaid ?? b.totalPrice ?? b.price ?? 0
                   const statusStr = (b.status || 'CONFIRMED').toUpperCase()
 
                   return (
