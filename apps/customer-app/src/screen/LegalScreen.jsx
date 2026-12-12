@@ -9,11 +9,15 @@ import {
   StatusBar,
   Linking,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, S, FS, FW, FF, R } from "../theme";
 import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
+import { authService } from "../services/authService";
 
 const TABS = [
   { id: "privacy", label: "Privacy Policy", icon: "shield-checkmark-outline" },
@@ -24,12 +28,45 @@ const TABS = [
 export default function LegalScreen({ goBack, routeParams, onScroll }) {
   const styles = getStyles();
   const { theme, isDark } = useTheme();
+  const { isAuthenticated, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const isAndroid = Platform.OS === "android";
   const topInset = Math.max(insets.top, isAndroid ? (StatusBar.currentHeight || 24) : 12) + 8;
   const bottomInset = isAndroid ? Math.max(insets.bottom, 36) + 20 : Math.max(insets.bottom, 20) + 20;
   const initialTab = routeParams?.tab || "privacy";
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteAccount = () => {
+    if (!isAuthenticated) {
+      Linking.openURL("mailto:privacy@hairxsalon.com?subject=Account%20Deletion%20Request");
+      return;
+    }
+    Alert.alert(
+      "Delete Account Permanently?",
+      "This will permanently delete your HairX profile, saved locations, favorites, and booking history. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete Account",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await authService.deleteAccount();
+              await logout();
+              Alert.alert("Account Deleted", "Your account and personal data have been removed.");
+              if (goBack) goBack();
+            } catch (err) {
+              Alert.alert("Deletion Failed", err?.message || "Could not delete account right now.");
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.canvas }]}>
@@ -199,12 +236,19 @@ export default function LegalScreen({ goBack, routeParams, onScroll }) {
               
               <TouchableOpacity
                 style={styles.deleteBtnGradient}
-                onPress={() => Linking.openURL("mailto:privacy@salonplatform.com?subject=Account%20Deletion%20Request")}
+                onPress={handleDeleteAccount}
+                disabled={deleting}
                 activeOpacity={0.85}
               >
                 <View style={styles.deleteBtnGradientBox}>
-                  <Ionicons name="trash-outline" size={16} color={C.bg} style={{ marginRight: 6 }} />
-                  <Text style={styles.deleteBtnText}>Request Account Deletion</Text>
+                  {deleting ? (
+                    <ActivityIndicator size="small" color={C.bg} style={{ marginRight: 6 }} />
+                  ) : (
+                    <Ionicons name="trash-outline" size={16} color={C.bg} style={{ marginRight: 6 }} />
+                  )}
+                  <Text style={styles.deleteBtnText}>
+                    {deleting ? "Deleting..." : isAuthenticated ? "Delete My Account" : "Request Account Deletion"}
+                  </Text>
                 </View>
               </TouchableOpacity>
             </View>
@@ -219,7 +263,7 @@ export default function LegalScreen({ goBack, routeParams, onScroll }) {
           </Text>
           <TouchableOpacity
             style={[styles.contactBtn, { backgroundColor: theme.grep }]}
-            onPress={() => Linking.openURL("mailto:privacy@salonplatform.com")}
+            onPress={() => Linking.openURL("mailto:privacy@hairxsalon.com")}
             activeOpacity={0.8}
           >
             <Ionicons name="mail-outline" size={16} color={theme.ink} style={{ marginRight: 6 }} />

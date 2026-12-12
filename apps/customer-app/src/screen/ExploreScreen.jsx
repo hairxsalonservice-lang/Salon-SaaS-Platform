@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   FlatList,
+  RefreshControl,
   StyleSheet,
   StatusBar,
   ActivityIndicator,
@@ -37,15 +38,23 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
   const isCityEmpty = selectedCity && !LIVE_CITIES.includes(cleanCityName(selectedCity).toLowerCase());
 
   const initialSearch = routeParams?.search || "";
+  const initialCategory = routeParams?.category || "";
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [debouncedQuery, setDebouncedQuery] = useState(initialSearch);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [filters, setFilters] = useState({});
+  const [filters, setFilters] = useState({
+    minRating: "all",
+    priceRange: "all",
+    sortBy: "recommended",
+    serviceType: initialCategory || "all",
+  });
   const [history, setHistory] = useState([]);
 
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState(null);
   const requestIdRef = useRef(0);
   const inputRef = useRef(null);
 
@@ -58,23 +67,33 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
+  const activeCategoryFilter =
+    filters.serviceType && filters.serviceType !== "all"
+      ? filters.serviceType === "facial"
+        ? "skin"
+        : filters.serviceType
+      : null;
+
   useEffect(() => {
-    if (!debouncedQuery) {
+    if (!debouncedQuery && !activeCategoryFilter) {
       setResults([]);
       setSearched(false);
+      setSearchError(null);
       return;
     }
-    fetchResults(debouncedQuery);
-  }, [debouncedQuery, selectedCity]);
+    fetchResults(debouncedQuery, activeCategoryFilter);
+  }, [debouncedQuery, activeCategoryFilter, selectedCity]);
 
-  const fetchResults = useCallback(async (query) => {
+  const fetchResults = useCallback(async (query, categoryFilter = null, isRefresh = false) => {
     const reqId = ++requestIdRef.current;
-    setLoading(true);
+    if (!isRefresh) setLoading(true);
     setSearched(true);
+    setSearchError(null);
     try {
       const params = {
         city: cleanCityName(selectedCity),
-        search: query,
+        ...(query ? { search: query } : {}),
+        ...(categoryFilter ? { category: categoryFilter } : {}),
         limit: 50,
         bypassCache: true,
       };
@@ -95,11 +114,49 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
       console.warn("ExploreScreen search error:", err?.message);
+      setSearchError(err?.message || "Couldn't load salons. Check your connection and try again.");
       setResults([]);
     } finally {
-      if (reqId === requestIdRef.current) setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [selectedCity, locationDetails?.latitude, locationDetails?.longitude]);
+
+  const filteredResults = useMemo(() => {
+    let list = [...results];
+    if (filters.minRating && filters.minRating !== "all") {
+      const minVal = parseFloat(filters.minRating);
+      list = list.filter((s) => {
+        const count = s.totalReviews ?? s.reviewsCount ?? s.rating?.totalReviews ?? 0;
+        const r = count > 0 ? (typeof s.rating === "number" ? s.rating : s.rating?.avgScore) : 0;
+        return Number(r) >= minVal;
+      });
+    }
+    if (filters.priceRange && filters.priceRange !== "all") {
+      list = list.filter((s) => {
+        const p = s.startingPrice ?? s.minServicePrice;
+        if (typeof p !== "number" || p <= 0) return false;
+        if (filters.priceRange === "budget") return p < 500;
+        if (filters.priceRange === "moderate") return p >= 500 && p <= 1500;
+        if (filters.priceRange === "luxury") return p > 1500;
+        return true;
+      });
+    }
+    if (filters.sortBy === "rating") {
+      list.sort((a, b) => {
+        const ra = typeof a.rating === "number" ? a.rating : a.rating?.avgScore || 0;
+        const rb = typeof b.rating === "number" ? b.rating : b.rating?.avgScore || 0;
+        return rb - ra;
+      });
+    } else if (filters.sortBy === "price_low") {
+      list.sort((a, b) => (a.startingPrice ?? a.minServicePrice ?? 999999) - (b.startingPrice ?? b.minServicePrice ?? 999999));
+    } else if (filters.sortBy === "price_high") {
+      list.sort((a, b) => (b.startingPrice ?? b.minServicePrice ?? 0) - (a.startingPrice ?? a.minServicePrice ?? 0));
+    }
+    return list;
+  }, [results, filters]);
 
   const loadHistory = async () => {
     try {
@@ -217,20 +274,33 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
         </ScrollView>
       ) : showResults ? (
         <FlatList
-          data={results}
+          data={filteredResults}
           keyExtractor={(item) => String(item._id || item.id)}
           contentContainerStyle={styles.resultsContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                fetchResults(debouncedQuery, activeCategoryFilter, true);
+              }}
+              tintColor={theme.primary}
+              colors={[theme.primary]}
+            />
+          }
           renderItem={({ item, index }) => (
             <SalonCard salon={item} isHorizontal={false} index={index} onPress={handleSalonPress} />
           )}
           ListHeaderComponent={
-            !loading ? (
+            !loading && !searchError ? (
               <Text style={styles.resultsCount}>
-                {results.length === 0
-                  ? `No results for "${debouncedQuery}"`
-                  : `${results.length} ${results.length === 1 ? "result" : "results"} for "${debouncedQuery}"`}
+                {filteredResults.length === 0
+                  ? debouncedQuery
+                    ? `No results for "${debouncedQuery}"`
+                    : "No matching salons"
+                  : `${filteredResults.length} ${filteredResults.length === 1 ? "result" : "results"}${debouncedQuery ? ` for "${debouncedQuery}"` : ""}`}
               </Text>
             ) : null
           }
@@ -239,6 +309,20 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="small" color={theme.primary} />
                 <Text style={styles.loadingText}>Searching...</Text>
+              </View>
+            ) : searchError ? (
+              <View style={styles.noResultsContainer}>
+                <View style={styles.noResultsIcon}>
+                  <Ionicons name="cloud-offline-outline" size={28} color={theme.muted} />
+                </View>
+                <Text style={styles.noResultsTitle}>Couldn't load salons</Text>
+                <Text style={styles.noResultsSub}>{searchError}</Text>
+                <TouchableOpacity
+                  onPress={() => fetchResults(debouncedQuery, activeCategoryFilter)}
+                  style={{ marginTop: 14, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: theme.primary }}
+                >
+                  <Text style={{ color: theme.onPrimary || "#FFFFFF", fontFamily: "DMSans_600SemiBold", fontSize: 13 }}>Try again</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <View style={styles.noResultsContainer}>

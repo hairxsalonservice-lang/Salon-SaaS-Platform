@@ -106,7 +106,7 @@ export default function AboutScreen({ goBack, navigate }) {
 
           <TouchableOpacity
             style={styles.linkRow}
-            onPress={() => Linking.openURL("https://hairx.app").catch(() => {})}
+            onPress={() => Linking.openURL("https://hairxsalon.com").catch(() => {})}
             activeOpacity={0.7}
           >
             <View style={styles.linkLeft}>
@@ -118,7 +118,7 @@ export default function AboutScreen({ goBack, navigate }) {
 
           <TouchableOpacity
             style={styles.linkRow}
-            onPress={() => Linking.openURL("mailto:support@hairx.app").catch(() => {})}
+            onPress={() => Linking.openURL("mailto:support@hairxsalon.com").catch(() => {})}
             activeOpacity={0.7}
           >
             <View style={styles.linkLeft}>

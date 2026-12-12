@@ -10,6 +10,7 @@ import {
   Platform,
   StatusBar,
   UIManager,
+  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
@@ -25,27 +26,27 @@ const FAQS_DATA = [
   {
     id: "f1",
     question: "What is HairX?",
-    answer: "HairX is a premier salon booking platform connecting you with top-rated hair stylists, beauty salons, and luxury spa treatments near you.",
+    answer: "HairX connects you with verified salons, stylists, and grooming studios near you so you can compare services, apply salon offers, and book time slots in seconds.",
   },
   {
     id: "f2",
-    question: "How much does this cost?",
-    answer: "We provide high-end services without the high-end price. A moderate price allows us to provide the high end services you enjoy and the lower price allows you to enjoy it more often! Prices for services are subject to consultation.",
+    question: "How do payments and pricing work?",
+    answer: "All bookings on HairX are Pay at Salon — you pay directly at the salon after your service. Any eligible salon offers or promo codes you apply during booking are reflected in your booking summary.",
   },
   {
     id: "f3",
-    question: "Do you accept paypal?",
-    answer: "Yes, we accept PayPal, UPI, major Credit/Debit Cards, Net Banking, and Pay at Salon options for your convenience.",
+    question: "Can I reschedule or cancel my appointment?",
+    answer: "Yes. Open the Bookings tab, select your upcoming appointment, and choose Reschedule or Cancel anytime before your scheduled slot.",
   },
   {
     id: "f4",
-    question: "Where are you located?",
-    answer: "We partner with certified salons located across major cities. You can search by your live location or browse salons in your area directly on the home map.",
+    question: "Where are partner salons located?",
+    answer: "You can browse salons in your selected city from the Home, Explore, or Map screens, or switch your city anytime using the location selector.",
   },
   {
     id: "f5",
-    question: "Can I just come in or do I have to make an appointment?",
-    answer: "While walk-ins are accepted based on slot availability, we strongly recommend booking an appointment in advance through the app to guarantee your preferred time and stylist.",
+    question: "Do I need an appointment or can I walk in?",
+    answer: "Booking through HairX guarantees your preferred stylist and time slot without waiting. Walk-in availability depends on each salon's live schedule.",
   },
 ];
 
@@ -99,6 +100,31 @@ export default function SupportScreen({ goBack }) {
               </View>
             );
           })}
+        </View>
+
+        <View style={styles.contactCard}>
+          <Text style={styles.contactTitle}>Still need help?</Text>
+          <Text style={styles.contactSub}>
+            Reach out to our customer support team for booking or account assistance.
+          </Text>
+          <View style={styles.contactActions}>
+            <TouchableOpacity
+              style={styles.contactBtnPrimary}
+              onPress={() => Linking.openURL("mailto:support@hairxsalon.com?subject=HairX%20Support%20Request").catch(() => {})}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="mail-outline" size={16} color={C.textLight} style={{ marginRight: 6 }} />
+              <Text style={styles.contactBtnPrimaryText}>Email Support</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.contactBtnSecondary}
+              onPress={() => Linking.openURL("https://hairxsalon.com").catch(() => {})}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="globe-outline" size={16} color={C.ink} style={{ marginRight: 6 }} />
+              <Text style={styles.contactBtnSecondaryText}>Website</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -165,6 +191,60 @@ function getStyles(isDark) {
       fontFamily: "DMSans_400Regular",
       color: C.muted,
       lineHeight: 20,
+    },
+    contactCard: {
+      marginTop: 24,
+      padding: 18,
+      borderRadius: 16,
+      backgroundColor: isDark ? "#181822" : C.surface || "#F7F6FA",
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: C.border,
+    },
+    contactTitle: {
+      fontSize: 16,
+      fontFamily: "Oswald_700Bold",
+      color: C.ink,
+      marginBottom: 4,
+    },
+    contactSub: {
+      fontSize: 13,
+      fontFamily: "DMSans_400Regular",
+      color: C.muted,
+      lineHeight: 19,
+      marginBottom: 14,
+    },
+    contactActions: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    contactBtnPrimary: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: C.main,
+      paddingVertical: 12,
+      borderRadius: 12,
+    },
+    contactBtnPrimaryText: {
+      fontSize: 14,
+      fontFamily: "Oswald_600SemiBold",
+      color: C.textLight,
+    },
+    contactBtnSecondary: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: C.border,
+    },
+    contactBtnSecondaryText: {
+      fontSize: 14,
+      fontFamily: "Oswald_600SemiBold",
+      color: C.ink,
     },
   });
 }

@@ -28,7 +28,6 @@ import LoginScreen from "../screen/LoginScreen";
 import RegisterScreen from "../screen/RegisterScreen";
 import ProfileScreen from "../screen/ProfileScreen";
 import EditProfileScreen from "../screen/EditProfileScreen";
-import SavedAddressesScreen from "../screen/SavedAddressesScreen";
 import SupportScreen from "../screen/SupportScreen";
 import AllSalonsScreen from "../screen/AllSalonsScreen";
 import NotificationCenterScreen from "../screen/NotificationCenterScreen";
@@ -37,7 +36,6 @@ import BannerDetailScreen from "../screen/BannerDetailScreen";
 import LegalScreen from "../screen/LegalScreen";
 import AboutScreen from "../screen/AboutScreen";
 import AppearanceScreen from "../screen/AppearanceScreen";
-import ShopScreen from "../screen/ShopScreen";
 import MapScreen from "../screen/MapScreen";
 import OnboardingScreen from "../screen/OnboardingScreen";
 import InviteFriendsScreen from "../screen/InviteFriendsScreen";
@@ -98,11 +96,10 @@ const TABS = [
   { id: "Home", label: "Home", iconActive: "home", iconInactive: "home-outline" },
   { id: "Bookings", label: "Bookings", iconActive: "calendar", iconInactive: "calendar-outline" },
   { id: "Map", label: "Map", iconActive: "location", iconInactive: "location-outline" },
-  { id: "Shop", label: "Shop", iconActive: "bag-handle", iconInactive: "bag-handle-outline" },
   { id: "Profile", label: "Profile", iconActive: "person", iconInactive: "person-outline" },
 ];
 
-const TAB_ORDER = ["Home", "Bookings", "Map", "Shop", "Profile"];
+const TAB_ORDER = ["Home", "Bookings", "Map", "Profile"];
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const MainTabsScreen = React.memo(function MainTabsScreen({
@@ -138,9 +135,6 @@ const MainTabsScreen = React.memo(function MainTabsScreen({
             onScroll={handleScroll}
             isActive={currentTab === "Map"}
           />
-        </View>
-        <View style={{ width: SCREEN_WIDTH }}>
-          <ShopScreen navigate={navigate} onScroll={handleScroll} />
         </View>
         <View style={{ width: SCREEN_WIDTH }}>
           <ProfileScreen navigate={navigate} onScroll={handleScroll} />
@@ -553,9 +547,6 @@ export default function AppNavigator() {
             <Stack.Screen name="EditProfile">
               {() => <EditProfileScreen goBack={goBack} navigate={navigate} />}
             </Stack.Screen>
-            <Stack.Screen name="SavedAddresses">
-              {() => <SavedAddressesScreen goBack={goBack} navigate={navigate} />}
-            </Stack.Screen>
             <Stack.Screen name="Support">
               {() => <SupportScreen goBack={goBack} navigate={navigate} />}
             </Stack.Screen>
@@ -602,9 +593,6 @@ export default function AppNavigator() {
             </Stack.Screen>
             <Stack.Screen name="InviteFriends">
               {() => <InviteFriendsScreen goBack={goBack} navigate={navigate} />}
-            </Stack.Screen>
-            <Stack.Screen name="Shop">
-              {() => <ShopScreen navigate={navigate} onScroll={handleScroll} />}
             </Stack.Screen>
             <Stack.Screen name="Bookings">
               {() => <BookingsScreen onBack={goBack} navigate={navigate} onScroll={handleScroll} />}

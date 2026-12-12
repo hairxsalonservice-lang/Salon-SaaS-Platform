@@ -1,31 +1,46 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { storage } from "../services/storage";
+import { useAuth } from "./AuthContext";
+import { customerService } from "../services/customerService";
 
 const FavoritesContext = createContext();
 const FAVORITES_STORAGE_KEY = "@salon_app_favorites";
 
 export function FavoritesProvider({ children }) {
+  const { user, token } = useAuth();
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const loadSavedFavorites = async () => {
       try {
         const saved = await storage.getItem(FAVORITES_STORAGE_KEY);
-        if (saved && saved !== "undefined" && saved !== "null") {
+        if (active && saved && saved !== "undefined" && saved !== "null") {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
             setFavorites(parsed);
           }
         }
+        if (user && token) {
+          const res = await customerService.getFavoriteSalons();
+          const remote = res?.data?.favorites || res?.favorites;
+          if (active && Array.isArray(remote)) {
+            setFavorites(remote);
+            await storage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(remote));
+          }
+        }
       } catch (err) {
-        console.warn("Could not load favorites from storage:", err);
+        console.warn("Could not load favorites:", err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     loadSavedFavorites();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [user, token]);
 
   const isFavorite = (id) => {
     if (!id) return false;

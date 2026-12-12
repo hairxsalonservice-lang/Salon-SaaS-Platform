@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState, useRef } from "react";
+import React, { useMemo, useCallback, useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
   Linking,
   Share,
+  TextInput,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,11 +20,12 @@ import ViewShot from "react-native-view-shot";
 import * as Sharing from "expo-sharing";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
+import { customerService } from "../services/customerService";
 import { C } from "../theme";
 import { triggerHaptic } from "../theme/appleMotion";
 import SpringTouchable from "../components/SpringTouchable";
 
-const APP_LINK = "https://hairx.app";
+const APP_LINK = "https://hairxsalon.com";
 
 export default function InviteFriendsScreen({ goBack }) {
   const { theme, isDark } = useTheme();
@@ -33,13 +36,59 @@ export default function InviteFriendsScreen({ goBack }) {
 
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [referralCode, setReferralCode] = useState("");
+  const [referralStats, setReferralStats] = useState(null);
+  const [friendCode, setFriendCode] = useState("");
+  const [applyingCode, setApplyingCode] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    customerService
+      .getReferralInfo()
+      .then((res) => {
+        if (!active) return;
+        const data = res?.data || res;
+        if (data?.referralCode) setReferralCode(data.referralCode);
+        setReferralStats(data || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const userName = user?.name || "Your friend";
 
   const shareText =
     `Hey! Check out HairX — the best app to discover and book salon appointments near you.\n\n` +
+    (referralCode ? `Use my referral code: ${referralCode}\n\n` : "") +
     `Download now: ${APP_LINK}\n\n` +
     `Try it out, you'll love it!`;
+
+  const handleCopyCode = useCallback(() => {
+    if (!referralCode) return;
+    Clipboard.setString(referralCode);
+    triggerHaptic("notification_success");
+    Alert.alert("Copied", `Referral code ${referralCode} copied to clipboard.`);
+  }, [referralCode]);
+
+  const handleApplyReferralCode = useCallback(async () => {
+    const clean = friendCode.trim();
+    if (!clean || applyingCode) return;
+    setApplyingCode(true);
+    try {
+      const res = await customerService.applyReferralCode(clean);
+      Alert.alert("Referral Applied", res?.message || "Referral code applied successfully!");
+      setFriendCode("");
+      const updated = await customerService.getReferralInfo().catch(() => null);
+      const data = updated?.data || updated;
+      if (data) setReferralStats(data);
+    } catch (err) {
+      Alert.alert("Could Not Apply", err?.message || "Invalid or already used referral code.");
+    } finally {
+      setApplyingCode(false);
+    }
+  }, [friendCode, applyingCode]);
 
   const handleShare = useCallback(async (method) => {
     if (sharing) return;
@@ -173,7 +222,7 @@ export default function InviteFriendsScreen({ goBack }) {
             </View>
 
             <View style={styles.shareCardBottom}>
-              <Text style={styles.shareCardLink}>Download now  •  hairx.app</Text>
+              <Text style={styles.shareCardLink}>Download now  •  hairxsalon.com</Text>
             </View>
           </View>
         </ViewShot>
@@ -193,6 +242,55 @@ export default function InviteFriendsScreen({ goBack }) {
             {copied ? "Link copied!" : `Tap to copy: ${APP_LINK}`}
           </Text>
         </TouchableOpacity>
+
+        {/* Personal Referral Code */}
+        {!!referralCode && (
+          <View style={styles.referralBox}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.referralLabel}>YOUR REFERRAL CODE</Text>
+              <Text style={styles.referralCodeText}>{referralCode}</Text>
+              {typeof referralStats?.referralCount === "number" && (
+                <Text style={styles.referralMeta}>
+                  {referralStats.referralCount} friend{referralStats.referralCount === 1 ? "" : "s"} joined
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity style={styles.referralCopyBtn} onPress={handleCopyCode} activeOpacity={0.75}>
+              <Ionicons name="copy-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.referralCopyBtnText}>Copy</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Apply Friend's Referral Code */}
+        {!referralStats?.referredBy && (
+          <View style={styles.applyBox}>
+            <Text style={styles.applyTitle}>Have a friend's referral code?</Text>
+            <View style={styles.applyRow}>
+              <TextInput
+                style={styles.applyInput}
+                value={friendCode}
+                onChangeText={setFriendCode}
+                placeholder="Enter referral code"
+                placeholderTextColor={theme.muted}
+                autoCapitalize="characters"
+                maxLength={24}
+              />
+              <TouchableOpacity
+                style={[styles.applyBtn, (!friendCode.trim() || applyingCode) && { opacity: 0.5 }]}
+                onPress={handleApplyReferralCode}
+                disabled={!friendCode.trim() || applyingCode}
+                activeOpacity={0.8}
+              >
+                {applyingCode ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.applyBtnText}>Apply</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         {/* Share Options */}
         <Text style={styles.sectionTitle}>Share via</Text>
@@ -343,5 +441,35 @@ function getStyles(theme, isDark) {
       shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 4,
     },
     bigShareBtnText: { fontSize: 16, fontFamily: "Oswald_700Bold", color: "#FFFFFF", letterSpacing: 0.3 },
+
+    referralBox: {
+      flexDirection: "row", alignItems: "center",
+      backgroundColor: theme.surface || (isDark ? "#1E1E2C" : "#FFFFFF"),
+      borderRadius: 14, padding: 14, marginBottom: 18,
+      borderWidth: 1, borderColor: theme.border || (isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"),
+    },
+    referralLabel: { fontSize: 10, fontFamily: "Oswald_600SemiBold", color: theme.muted, letterSpacing: 0.8 },
+    referralCodeText: { fontSize: 20, fontFamily: "Oswald_700Bold", color: theme.ink, marginTop: 2, letterSpacing: 1 },
+    referralMeta: { fontSize: 11, fontFamily: "DMSans_400Regular", color: theme.muted, marginTop: 2 },
+    referralCopyBtn: {
+      flexDirection: "row", alignItems: "center", gap: 6,
+      backgroundColor: theme.primary, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10,
+    },
+    referralCopyBtnText: { fontSize: 13, fontFamily: "Oswald_600SemiBold", color: "#FFFFFF" },
+
+    applyBox: { marginBottom: 22 },
+    applyTitle: { fontSize: 13, fontFamily: "DMSans_500Medium", color: theme.muted, marginBottom: 8 },
+    applyRow: { flexDirection: "row", gap: 10 },
+    applyInput: {
+      flex: 1, height: 44, borderRadius: 12, paddingHorizontal: 14,
+      backgroundColor: theme.surface || (isDark ? "#1E1E2C" : "#FFFFFF"),
+      borderWidth: 1, borderColor: theme.border || (isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"),
+      color: theme.ink, fontSize: 14, fontFamily: "DMSans_500Medium",
+    },
+    applyBtn: {
+      backgroundColor: theme.primary, paddingHorizontal: 18, borderRadius: 12,
+      alignItems: "center", justifyContent: "center", height: 44,
+    },
+    applyBtnText: { fontSize: 14, fontFamily: "Oswald_600SemiBold", color: "#FFFFFF" },
   });
 }

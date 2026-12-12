@@ -45,4 +45,15 @@ export const customerService = {
     if (!getAuthToken()) return;
     return await apiClient.delete(`/notifications/${notificationId}`);
   },
+
+  // Referrals
+  getReferralInfo: async () => {
+    if (!getAuthToken()) return { success: false, data: null };
+    return await apiClient.get("/customers/me/referral");
+  },
+
+  applyReferralCode: async (referralCode) => {
+    if (!getAuthToken()) throw new Error("Authentication required");
+    return await apiClient.post("/customers/me/referral/apply", { referralCode });
+  },
 };

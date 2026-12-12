@@ -120,12 +120,4 @@ export const browseService = {
   getSalonReviews: async (salonId) => {
     return await apiClient.get(`/browse/salons/${salonId}/reviews`);
   },
-
-  addBranchReview: async (branchId, rating, comment, serviceName) => {
-    return await apiClient.post(`/browse/branches/${branchId}/reviews`, {
-      rating,
-      comment,
-      serviceName,
-    });
-  },
 };

@@ -20,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { triggerHaptic } from "../theme/appleMotion";
 import { useFavorites } from "../context/FavoritesContext";
+import { customerService } from "../services/customerService";
 import DistrictAmbientAura from "../components/DistrictAmbientAura";
 import VerifyEmailModal from "../components/VerifyEmailModal";
 
@@ -36,6 +37,26 @@ export default function ProfileScreen({ navigate, onScroll }) {
 
   const styles = React.useMemo(() => getStyles(theme, isDark), [theme, isDark]);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadCount(0);
+      return;
+    }
+    let active = true;
+    customerService
+      .getUnreadCount()
+      .then((res) => {
+        if (!active) return;
+        const count = res?.data?.unreadCount ?? res?.data?.count ?? 0;
+        setUnreadCount(Number(count) || 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const primary = theme?.primary || (isDark ? "#7C5CFF" : "#5E35B1");
   const inkColor = theme?.ink || (isDark ? "#FFFFFF" : "#14111D");
@@ -67,7 +88,7 @@ export default function ProfileScreen({ navigate, onScroll }) {
   const handleShareApp = async () => {
     try {
       await Share.share({
-        message: "Book your luxury salon appointments on HairX! Download now: https://hairx.app",
+        message: "Book your luxury salon appointments on HairX! Download now: https://hairxsalon.com",
       });
     } catch (error) {
       console.log(error.message);
@@ -158,7 +179,7 @@ export default function ProfileScreen({ navigate, onScroll }) {
               activeOpacity={0.75}
             >
               <Ionicons name="notifications-outline" size={20} color={inkColor} />
-              <View style={styles.redBadgeDot} />
+              {unreadCount > 0 && <View style={styles.redBadgeDot} />}
             </TouchableOpacity>
 
             <TouchableOpacity

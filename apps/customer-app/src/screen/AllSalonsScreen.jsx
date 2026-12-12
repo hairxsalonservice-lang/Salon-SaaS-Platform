@@ -242,7 +242,7 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
           <TextInput
             style={styles.searchInput}
             placeholder="Search salons by name or code (HX-...)..."
-            placeholderTextcolor={C.muted}
+            placeholderTextColor={C.muted}
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"

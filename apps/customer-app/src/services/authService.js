@@ -1,5 +1,5 @@
 // src/services/authService.js
-import { apiClient, setAuthToken } from "./apiClient";
+import { apiClient, setAuthToken, getAuthToken, getActiveApiBaseUrl } from "./apiClient";
 
 export const authService = {
   login: async (email, password) => {
@@ -71,5 +71,36 @@ export const authService = {
 
   deleteAccount: async () => {
     return await apiClient.delete("/auth/delete-account");
+  },
+
+  logout: async () => {
+    return await apiClient.post("/auth/logout");
+  },
+
+  uploadAvatar: async (uri) => {
+    const token = getAuthToken();
+    const baseUrl = getActiveApiBaseUrl();
+    const filename = uri.split("/").pop() || "avatar.jpg";
+    const ext = filename.split(".").pop()?.toLowerCase() || "jpg";
+    const mimeType = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+
+    const formData = new FormData();
+    formData.append("file", { uri, name: filename, type: mimeType });
+    formData.append("category", "avatars");
+
+    const res = await fetch(`${baseUrl}/upload/single?category=avatars`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "bypass-tunnel-reminder": "true",
+        "ngrok-skip-browser-warning": "true",
+      },
+      body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok || !json?.success) {
+      throw new Error(json?.message || "Failed to upload avatar");
+    }
+    return json.data?.url || json.data?.publicUrl || json.url;
   },
 };

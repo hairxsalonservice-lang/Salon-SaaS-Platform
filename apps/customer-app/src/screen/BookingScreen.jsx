@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Platform, StatusBar, TextInput, Share } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Platform, StatusBar, TextInput, Share, Clipboard } from 'react-native';
 import { Image } from 'expo-image';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -59,6 +59,8 @@ export default function BookingScreen({
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [createdBookingId, setCreatedBookingId] = useState(null);
+  const [copiedBookingId, setCopiedBookingId] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [conflictModalVisible, setConflictModalVisible] = useState(false);
   const [conflictData, setConflictData] = useState(null);
@@ -83,26 +85,44 @@ export default function BookingScreen({
       .then((res) => {
         if (cancelled) return;
         const offers = Array.isArray(res?.data) ? res.data : [];
+        const serviceIds = allServices.map((s) => String(s._id || s.id)).filter(Boolean);
+        const computeOfferDisc = (o) => {
+          const applicableIds = Array.isArray(o.applicableServiceIds)
+            ? o.applicableServiceIds.map((id) => String(id))
+            : [];
+          if (applicableIds.length > 0 && serviceIds.length > 0) {
+            if (!serviceIds.some((id) => applicableIds.includes(id))) return 0;
+          }
+          const minBillInr = Number(o.minBill) || 0;
+          if (minBillInr > 0 && rawTotalPrice < Math.round(minBillInr * 100)) return 0;
+          const type = o.offerType === 'fixed' ? 'fixed' : 'percentage';
+          const val = o.discountValue !== undefined && o.discountValue !== null ? Number(o.discountValue) : Number(o.discountPercentage) || 0;
+          if (val <= 0) return 0;
+          if (type === 'fixed') return Math.min(rawTotalPrice, Math.round(val * 100));
+          let d = Math.round((rawTotalPrice * Math.min(100, val)) / 100);
+          const maxInr = Number(o.maxDiscount);
+          if (Number.isFinite(maxInr) && maxInr > 0) d = Math.min(d, Math.round(maxInr * 100));
+          return Math.min(rawTotalPrice, d);
+        };
         const eligible = offers
-          .filter((o) => Number(o.discountPercentage) > 0)
-          .sort((a, b) => Number(b.discountPercentage) - Number(a.discountPercentage));
+          .filter((o) => Number(o.discountValue || o.discountPercentage) > 0)
+          .sort((a, b) => computeOfferDisc(b) - computeOfferDisc(a));
         setAvailableOffers(eligible);
-        const salonSpecific = eligible.filter((o) => Boolean(o.salonId));
+        const salonSpecific = eligible.filter((o) => Boolean(o.salonId) && computeOfferDisc(o) > 0);
         if (salonSpecific.length > 0) {
           const best = salonSpecific[0];
-          const pct = Math.min(90, Number(best.discountPercentage));
-          const disc = Math.round((rawTotalPrice * pct) / 100);
+          const disc = computeOfferDisc(best);
+          const type = best.offerType === 'fixed' ? 'fixed' : 'percentage';
+          const val = best.discountValue !== undefined && best.discountValue !== null ? Number(best.discountValue) : Number(best.discountPercentage) || 0;
           setPromoApplied((prev) =>
-            prev
-              ? prev
-              : {
-                  code: best.promoCode || 'SALON OFFER',
-                  discount: disc,
-                  label: `${pct}% off (${best.title})`,
-                  details: best.details || '',
-                  bannerId: best._id,
-                  isAuto: !best.promoCode,
-                }
+            prev || {
+              code: best.promoCode || 'SALON OFFER',
+              discount: disc,
+              label: type === 'fixed' ? `₹${val} off (${best.title})` : `${val}% off (${best.title})`,
+              details: best.details || '',
+              bannerId: best._id,
+              isAuto: !best.promoCode,
+            }
           );
         }
       })
@@ -160,7 +180,7 @@ export default function BookingScreen({
     setPromoLoading(true);
     try {
       const salonId = salon?._id || salon?.id || null;
-      const serviceIds = (selectedServicesList || []).map((s) => String(s._id || s.id)).filter(Boolean);
+      const serviceIds = allServices.map((s) => String(s._id || s.id)).filter(Boolean);
       const res = await browseService.validateOffer({
         promoCode: code,
         salonId,
@@ -200,7 +220,7 @@ export default function BookingScreen({
   };
 
   const handleSelectOffer = (offer) => {
-    const serviceIds = (selectedServicesList || []).map((s) => String(s._id || s.id)).filter(Boolean);
+    const serviceIds = allServices.map((s) => String(s._id || s.id)).filter(Boolean);
     const applicableIds = Array.isArray(offer.applicableServiceIds)
       ? offer.applicableServiceIds.map((id) => String(id))
       : [];
@@ -407,7 +427,7 @@ export default function BookingScreen({
       const serviceId = service ? (service._id || service.id) : (allServices[0]?._id || allServices[0]?.id);
       const serviceIds = allServices.map((s) => s._id || s.id).filter(Boolean);
 
-      await appointmentService.bookAppointment({
+      const res = await appointmentService.bookAppointment({
         slotId,
         serviceId,
         serviceIds,
@@ -416,6 +436,9 @@ export default function BookingScreen({
         ...(promoApplied?.bannerId ? { offerId: promoApplied.bannerId } : {}),
         ...(promoApplied?.code && !promoApplied?.isAuto ? { promoCode: promoApplied.code } : {}),
       });
+      const bookedAppt = res?.data?.appointment || res?.data || res?.appointment || {};
+      const realId = bookedAppt.publicId || bookedAppt._id || bookedAppt.id || null;
+      setCreatedBookingId(realId ? String(realId) : null);
       setBookingSuccess(true);
       triggerHaptic("success");
     } catch (err) {
@@ -435,14 +458,14 @@ export default function BookingScreen({
 
 
   const primarySvc = allServices[0] || {};
-  const branchName = salon?.name || branch?.name || "Royal Cut Luxury Salon & Spa";
+  const branchName = salon?.name || branch?.name || "Salon";
   const branchAddress =
     (branch?.name && salon?.name && branch.name !== salon.name
       ? `${branch.name}${branch?.address?.city ? `, ${branch.address.city}` : ""}`
       : null) ||
     branch?.address?.city ||
     branch?.address?.street ||
-    "Brahmapur Main Road";
+    "";
   const rawRating =
     typeof salon?.rating === "number" || typeof salon?.rating === "string"
       ? salon.rating
@@ -482,7 +505,7 @@ export default function BookingScreen({
       : reviewCount;
 
   const rating = reviewCount === 0 ? "New" : ratingStr;
-  const distance = branch?.distance ? ` • ${branch.distance} km` : salon?.distance ? ` • ${salon.distance} km` : " • 1.2 km";
+  const distance = branch?.distance ? ` • ${branch.distance} km` : salon?.distance ? ` • ${salon.distance} km` : "";
 
   const formattedDate = new Date(selectedDate).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
@@ -638,11 +661,22 @@ export default function BookingScreen({
             </View>
             <View style={styles.successDetailTextWrap}>
               <Text style={styles.successDetailLabel}>Booking ID</Text>
-              <Text style={styles.successDetailValue}>#BG{Math.floor(100000 + Math.random() * 900000)}</Text>
+              <Text style={styles.successDetailValue}>{createdBookingId || "Confirmed"}</Text>
             </View>
-            <TouchableOpacity style={styles.copyBtn}>
-              <Text style={styles.copyBtnText}>Copy</Text>
-            </TouchableOpacity>
+            {createdBookingId ? (
+              <TouchableOpacity
+                style={styles.copyBtn}
+                onPress={() => {
+                  triggerHaptic("selection");
+                  Clipboard.setString(createdBookingId);
+                  setCopiedBookingId(true);
+                  setTimeout(() => setCopiedBookingId(false), 2000);
+                }}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.copyBtnText}>{copiedBookingId ? "Copied" : "Copy"}</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
 

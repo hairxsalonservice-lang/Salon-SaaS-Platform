@@ -257,7 +257,7 @@ export default function LocationPickerModal({
           <TextInput
             style={styles.searchInput}
             placeholder="Search Indian city, area or pincode..."
-            placeholderTextcolor={C.muted}
+            placeholderTextColor={C.muted}
             value={search}
             onChangeText={setSearch}
           />

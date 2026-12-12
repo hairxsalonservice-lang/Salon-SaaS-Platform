@@ -258,9 +258,12 @@ export default function LoginScreen({ navigate, goBack, routeParams }) {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.legalHint}>
-            By continuing, you agree to HairX Terms & Privacy Policy
-          </Text>
+          <TouchableOpacity onPress={() => navigate && navigate("Legal")} activeOpacity={0.7}>
+            <Text style={styles.legalHint}>
+              By continuing, you agree to HairX{" "}
+              <Text style={{ textDecorationLine: "underline" }}>Terms & Privacy Policy</Text>
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <ForgotPasswordModal

@@ -720,9 +720,12 @@ export default function OnboardingScreen({ onFinish, navigate }) {
 
         {/* Terms hint on last slide */}
         {currentIndex === slides.length - 1 && (
-          <Text style={[styles.termsHint, { color: mutedSoftColor }]}>
-            By continuing you agree to our Terms & Privacy Policy
-          </Text>
+          <TouchableOpacity onPress={() => navigate && navigate("Legal")} activeOpacity={0.7}>
+            <Text style={[styles.termsHint, { color: mutedSoftColor }]}>
+              By continuing you agree to our{" "}
+              <Text style={{ textDecorationLine: "underline" }}>Terms & Privacy Policy</Text>
+            </Text>
+          </TouchableOpacity>
         )}
       </Animated.View>
     </View>

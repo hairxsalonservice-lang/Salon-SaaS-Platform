@@ -54,6 +54,12 @@ export default function EditProfileScreen({ goBack }) {
   const [saving, setSaving] = useState(false);
   const [showGenderModal, setShowGenderModal] = useState(false);
 
+  const [showPasswordSection, setShowPasswordSection] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
   const genderLabel = GENDER_OPTIONS.find((g) => g.id === gender)?.label || "Select";
 
   const handlePickAvatar = async () => {
@@ -96,9 +102,14 @@ export default function EditProfileScreen({ goBack }) {
 
     setSaving(true);
     try {
-      // Save to the server first; previously this only changed the copy stored on the phone
+      let uploadedAvatarUrl = user?.avatarUrl || null;
+      if (avatarUri && avatarUri !== user?.avatarUrl && !avatarUri.startsWith("http")) {
+        uploadedAvatarUrl = await authService.uploadAvatar(avatarUri);
+      }
+
       const updates = { name: cleanName, phone: cleanPhone };
       if (gender) updates.gender = gender;
+      if (uploadedAvatarUrl) updates.avatarUrl = uploadedAvatarUrl;
       const res = await authService.updateProfile(updates);
       const saved = res?.data?.user || {};
 
@@ -106,8 +117,7 @@ export default function EditProfileScreen({ goBack }) {
         name: saved.name ?? cleanName,
         phone: saved.phone ?? cleanPhone,
         ...(gender ? { gender: saved.gender ?? gender } : {}),
-        // The photo isn't uploaded yet, so it's only kept on this device
-        avatarUrl: avatarUri,
+        avatarUrl: saved.avatarUrl ?? uploadedAvatarUrl ?? avatarUri,
       });
 
       Alert.alert("Saved", "Your profile has been updated.");
@@ -116,6 +126,35 @@ export default function EditProfileScreen({ goBack }) {
       Alert.alert("Couldn't save", err.message || "Failed to update profile.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (changingPassword) return;
+    if (!currentPassword || !newPassword) {
+      Alert.alert("Missing Fields", "Please enter your current and new password.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      Alert.alert("Weak Password", "New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert("Mismatch", "New password and confirmation do not match.");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await authService.changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordSection(false);
+      Alert.alert("Password Updated", "Your password has been changed successfully.");
+    } catch (err) {
+      Alert.alert("Couldn't Change Password", err?.message || "Please check your current password.");
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -167,7 +206,7 @@ export default function EditProfileScreen({ goBack }) {
               value={name}
               onChangeText={setName}
               placeholder="Enter full name"
-              placeholderTextcolor={C.muted}
+              placeholderTextColor={C.muted}
               autoCapitalize="words"
               autoComplete="name"
               textContentType="name"
@@ -207,7 +246,7 @@ export default function EditProfileScreen({ goBack }) {
               onChangeText={setPhone}
               keyboardType="phone-pad"
               placeholder="Phone number"
-              placeholderTextcolor={C.muted}
+              placeholderTextColor={C.muted}
               autoComplete="tel"
               textContentType="telephoneNumber"
               maxLength={16}
@@ -225,6 +264,87 @@ export default function EditProfileScreen({ goBack }) {
             <Text style={styles.saveBtnText}>Save</Text>
           )}
         </TouchableOpacity>
+
+        {/* Change Password Section */}
+        <View style={{ marginTop: 28 }}>
+          <TouchableOpacity
+            style={styles.passwordToggleBtn}
+            onPress={() => setShowPasswordSection((prev) => !prev)}
+            activeOpacity={0.8}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="lock-closed-outline" size={17} color={C.main} />
+              <Text style={styles.passwordToggleText}>Change Password</Text>
+            </View>
+            <Ionicons
+              name={showPasswordSection ? "chevron-up" : "chevron-down"}
+              size={18}
+              color={C.muted}
+            />
+          </TouchableOpacity>
+
+          {showPasswordSection && (
+            <View style={styles.passwordCard}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Current password</Text>
+                <View style={styles.inputBox}>
+                  <TextInput
+                    style={styles.textInput}
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    placeholder="Current password"
+                    placeholderTextColor={C.muted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>New password</Text>
+                <View style={styles.inputBox}>
+                  <TextInput
+                    style={styles.textInput}
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder="At least 8 characters"
+                    placeholderTextColor={C.muted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Confirm new password</Text>
+                <View style={styles.inputBox}>
+                  <TextInput
+                    style={styles.textInput}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="Repeat new password"
+                    placeholderTextColor={C.muted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.saveBtn, { marginTop: 4 }]}
+                onPress={handleChangePassword}
+                disabled={changingPassword}
+                activeOpacity={0.88}
+              >
+                {changingPassword ? (
+                  <ActivityIndicator color={C.textLight} size="small" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Update Password</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
       </ScrollView>
 
       {/* Gender Picker Modal */}
@@ -392,6 +512,25 @@ function getStyles(isDark) {
       fontSize: 15,
       fontFamily: "DMSans_500Medium",
       color: ink,
+    },
+    passwordToggleBtn: {
+      height: 50,
+      borderRadius: 14,
+      backgroundColor: lifted,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: border,
+      paddingHorizontal: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    passwordToggleText: {
+      fontSize: 14.5,
+      fontFamily: "Oswald_600SemiBold",
+      color: ink,
+    },
+    passwordCard: {
+      marginTop: 14,
     },
   });
 }

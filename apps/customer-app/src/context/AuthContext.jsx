@@ -23,6 +23,7 @@ export function AuthProvider({ children }) {
   const memoryRefreshTokenRef = useRef(null);
 
   const logout = useCallback(async () => {
+    await authService.logout().catch(() => {});
     await notificationService.unregisterPushToken();
     setUser(null);
     setToken(null);
