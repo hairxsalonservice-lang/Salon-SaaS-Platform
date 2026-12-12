@@ -17,7 +17,7 @@ export async function createService(branchId: string, payload: CreateServicePayl
 }
 
 export async function getServices(branchId: string) {
-  const { data } = await apiClient.get<ApiResponse<Service[]>>(`/branches/${branchId}/services`);
+  const { data } = await apiClient.get<ApiResponse<{ services: Service[] }>>(`/branches/${branchId}/services`);
   return data;
 }
 

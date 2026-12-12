@@ -4,7 +4,7 @@
 // ============================================================
 
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
-import { loginSalon, getMe, logoutSalon } from "@/api/services/authService";
+import { loginSalon, getMe, logoutSalon, refreshToken as refreshSession } from "@/api/services/authService";
 import { tokenStorage } from "@/lib/api-client";
 import { mapUser } from "@/lib/mapUser";
 import type { User } from "@/lib/types";
@@ -91,8 +91,17 @@ export const hydrateAuth = createAsyncThunk(
   "auth/hydrate",
   async (_, { rejectWithValue }) => {
     try {
-      const token = tokenStorage.getAccessToken();
-      if (!token) return rejectWithValue("No token");
+      let token = tokenStorage.getAccessToken();
+      if (!token) {
+        const storedRefresh = tokenStorage.getRefreshToken();
+        if (!storedRefresh) return rejectWithValue("No token");
+        const refreshRes = await refreshSession(storedRefresh);
+        const newAccess = refreshRes?.data?.accessToken;
+        const newRefresh = refreshRes?.data?.refreshToken || storedRefresh;
+        if (!newAccess) return rejectWithValue("Session expired");
+        tokenStorage.setTokens(newAccess, newRefresh);
+        token = newAccess;
+      }
 
       const res = await getMe();
       const backendUser = res.data as any;
@@ -207,9 +216,13 @@ const authSlice = createSlice({
 
     // ── logoutThunk ──
     builder.addCase(logoutThunk.fulfilled, (state) => {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("selectedBranch");
+      }
       state.user = null;
       state.token = null;
       state.salon = null;
+      state.selectedBranch = null;
       state.isAuthenticated = false;
     });
   },

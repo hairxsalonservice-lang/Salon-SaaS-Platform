@@ -19,17 +19,17 @@ export async function getOverview(params: ReportQueryParams) {
 }
 
 export async function getPopularServices(params: ReportQueryParams) {
-  const { data } = await apiClient.get<ApiResponse<PopularService[]>>("/reports/popular-services", { params });
+  const { data } = await apiClient.get<ApiResponse<{ period?: unknown; popularServices: PopularService[] }>>("/reports/popular-services", { params });
   return data;
 }
 
 export async function getStaffPerformance(params: ReportQueryParams) {
-  const { data } = await apiClient.get<ApiResponse<StaffPerformance[]>>("/reports/staff-performance", { params });
+  const { data } = await apiClient.get<ApiResponse<{ period?: unknown; staffPerformance: StaffPerformance[] }>>("/reports/staff-performance", { params });
   return data;
 }
 
 export async function getDailyBookings(params: ReportQueryParams) {
-  const { data } = await apiClient.get<ApiResponse<DailyBooking[]>>("/reports/daily-bookings", { params });
+  const { data } = await apiClient.get<ApiResponse<{ period?: unknown; dailyBookings: DailyBooking[] }>>("/reports/daily-bookings", { params });
   return data;
 }
 

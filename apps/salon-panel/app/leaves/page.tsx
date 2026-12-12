@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import LeaveFormModal from "@/components/leaves/LeaveFormModal";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import { approveLeave, rejectLeave } from "@/api/services/leaveService";
 import apiClient from "@/lib/api-client";
 import { parseApiError } from "@/lib/api-client";
@@ -197,62 +198,114 @@ export default function LeavesPage() {
     fetchLeaves();
   }, [fetchLeaves]);
 
-  async function handleCancel(leaveId: string) {
-    if (!confirm("Cancel this leave? Available slots will be restored.")) return;
-    setCancellingId(leaveId);
-    try {
-      if (selfMode) {
-        await apiClient.delete(`/staff/me/leaves/${leaveId}`);
-      } else {
-        await apiClient.delete(
-          `/branches/${branchId}/staff/${selectedStaffId}/leaves/${leaveId}`,
-        );
-      }
-      invalidateCache("leaves_");
-      setLeaves((prev) =>
-        prev.map((l) => (l._id === leaveId ? { ...l, isActive: false } : l)),
-      );
-    } catch (err: unknown) {
-      alert(parseApiError(err).message);
-    } finally {
-      setCancellingId(null);
-    }
+  const [confirmState, setConfirmState] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    variant?: "danger" | "primary";
+    hideCancel?: boolean;
+    promptPlaceholder?: string;
+    onConfirm: (val?: string) => void;
+  }>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+
+  function showNotice(title: string, message: string) {
+    setConfirmState({
+      isOpen: true,
+      title,
+      message,
+      confirmLabel: "OK",
+      variant: "primary",
+      hideCancel: true,
+      onConfirm: () => setConfirmState((p) => ({ ...p, isOpen: false })),
+    });
   }
 
-  async function handleApprove(leave: StaffLeave) {
-    if (!confirm("Approve this leave request? Slots will be blocked immediately.")) return;
-    setReviewingId(leave._id);
-    try {
-      await approveLeave(branchId, leave.staffId, leave._id);
-      invalidateCache("leaves_");
-      setLeaves((prev) =>
-        prev.map((l) => (l._id === leave._id ? { ...l, status: "APPROVED" } : l)),
-      );
-    } catch (err: unknown) {
-      alert(parseApiError(err).message);
-    } finally {
-      setReviewingId(null);
-    }
+  function handleCancel(leaveId: string) {
+    setConfirmState({
+      isOpen: true,
+      title: "Cancel Leave",
+      message: "Cancel this leave? Available slots will be restored.",
+      confirmLabel: "Cancel Leave",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, isOpen: false }));
+        setCancellingId(leaveId);
+        try {
+          if (selfMode) {
+            await apiClient.delete(`/staff/me/leaves/${leaveId}`);
+          } else {
+            await apiClient.delete(
+              `/branches/${branchId}/staff/${selectedStaffId}/leaves/${leaveId}`,
+            );
+          }
+          invalidateCache("leaves_");
+          setLeaves((prev) =>
+            prev.map((l) => (l._id === leaveId ? { ...l, isActive: false } : l)),
+          );
+        } catch (err: unknown) {
+          showNotice("Error", parseApiError(err).message);
+        } finally {
+          setCancellingId(null);
+        }
+      },
+    });
   }
 
-  async function handleReject(leave: StaffLeave) {
-    const reason = window.prompt("Reason for rejection (optional):") ?? "";
-    setReviewingId(leave._id);
-    try {
-      await rejectLeave(branchId, leave.staffId, leave._id, reason || undefined);
-      invalidateCache("leaves_");
-      setLeaves((prev) =>
-        prev.map((l) =>
-          l._id === leave._id
-            ? { ...l, status: "REJECTED", rejectionReason: reason || null }
-            : l,
-        ),
-      );
-    } catch (err: unknown) {
-      alert(parseApiError(err).message);
-    } finally {
-      setReviewingId(null);
-    }
+  function handleApprove(leave: StaffLeave) {
+    setConfirmState({
+      isOpen: true,
+      title: "Approve Leave Request",
+      message: "Approve this leave request? Slots will be blocked immediately.",
+      confirmLabel: "Approve",
+      variant: "primary",
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, isOpen: false }));
+        setReviewingId(leave._id);
+        try {
+          await approveLeave(branchId, leave.staffId, leave._id);
+          invalidateCache("leaves_");
+          setLeaves((prev) =>
+            prev.map((l) => (l._id === leave._id ? { ...l, status: "APPROVED" } : l)),
+          );
+        } catch (err: unknown) {
+          showNotice("Error", parseApiError(err).message);
+        } finally {
+          setReviewingId(null);
+        }
+      },
+    });
+  }
+
+  function handleReject(leave: StaffLeave) {
+    setConfirmState({
+      isOpen: true,
+      title: "Reject Leave Request",
+      message: "Provide an optional reason for rejecting this leave request.",
+      confirmLabel: "Reject Leave",
+      variant: "danger",
+      promptPlaceholder: "Reason for rejection (optional)...",
+      onConfirm: async (inputVal) => {
+        const reason = (inputVal || "").trim();
+        setConfirmState((p) => ({ ...p, isOpen: false }));
+        setReviewingId(leave._id);
+        try {
+          await rejectLeave(branchId, leave.staffId, leave._id, reason || undefined);
+          invalidateCache("leaves_");
+          setLeaves((prev) =>
+            prev.map((l) =>
+              l._id === leave._id
+                ? { ...l, status: "REJECTED", rejectionReason: reason || null }
+                : l,
+            ),
+          );
+        } catch (err: unknown) {
+          showNotice("Error", parseApiError(err).message);
+        } finally {
+          setReviewingId(null);
+        }
+      },
+    });
   }
 
   // Month navigation helpers
@@ -670,36 +723,46 @@ export default function LeavesPage() {
                 ))}
               </div>
               <div className="grid grid-cols-7 gap-2">
-                {Array.from({ length: 35 }).map((_, idx) => {
-                  const dayNum = idx - 2; // sample month grid calculation
-                  const isValid = dayNum > 0 && dayNum <= 30;
-                  const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
-                  const leaveOnDay = leaves.find(
-                    (l) =>
-                      l.date === dateStr ||
-                      Boolean(l.startDate && l.endDate && l.startDate <= dateStr && dateStr <= l.endDate)
-                  );
+                {(() => {
+                  const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+                  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+                  const totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+                  return Array.from({ length: totalCells }).map((_, idx) => {
+                    const dayNum = idx - firstDay + 1;
+                    const isValid = dayNum >= 1 && dayNum <= daysInMonth;
+                    const dateStr = isValid
+                      ? `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`
+                      : "";
+                    const dayLeaves = isValid
+                      ? leaves.filter(
+                          (l) =>
+                            l.date === dateStr ||
+                            Boolean(l.startDate && l.endDate && l.startDate <= dateStr && dateStr <= l.endDate)
+                        )
+                      : [];
+                    const leaveOnDay = dayLeaves[0];
 
-                  return (
-                    <div
-                      key={idx}
-                      className={`min-h-[70px] rounded-2xl p-2 border flex flex-col justify-between text-xs font-bold transition-all ${
-                        !isValid
-                          ? "bg-slate-50/40 border-transparent text-slate-300 pointer-events-none"
-                          : leaveOnDay
-                          ? "bg-rose-50/70 border-rose-200/80 text-rose-800"
-                          : "bg-white border-slate-200/70 text-slate-800 hover:border-slate-300"
-                      }`}
-                    >
-                      <span>{isValid ? dayNum : ""}</span>
-                      {leaveOnDay && (
-                        <span className="text-[10px] font-extrabold bg-rose-200/80 text-rose-900 px-1.5 py-0.5 rounded-md truncate">
-                          On Leave
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
+                    return (
+                      <div
+                        key={idx}
+                        className={`min-h-[70px] rounded-2xl p-2 border flex flex-col justify-between text-xs font-bold transition-all ${
+                          !isValid
+                            ? "bg-slate-50/40 border-transparent text-slate-300 pointer-events-none"
+                            : leaveOnDay
+                            ? "bg-rose-50/70 border-rose-200/80 text-rose-800"
+                            : "bg-white border-slate-200/70 text-slate-800 hover:border-slate-300"
+                        }`}
+                      >
+                        <span>{isValid ? dayNum : ""}</span>
+                        {leaveOnDay && (
+                          <span className="text-[10px] font-extrabold bg-rose-200/80 text-rose-900 px-1.5 py-0.5 rounded-md truncate">
+                            {dayLeaves.length > 1 ? `${dayLeaves.length} On Leave` : "On Leave"}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
               </div>
             </div>
           )}
@@ -729,6 +792,17 @@ export default function LeavesPage() {
           />
         )}
 
+        <ConfirmModal
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          variant={confirmState.variant}
+          hideCancel={confirmState.hideCancel}
+          promptPlaceholder={confirmState.promptPlaceholder}
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState((p) => ({ ...p, isOpen: false }))}
+        />
       </div>
     </ProtectedRoute>
   );

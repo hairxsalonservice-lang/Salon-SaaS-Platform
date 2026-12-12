@@ -49,10 +49,26 @@ export default function AttendancePage() {
   const [records, setRecords] = useState<Attendance[]>([]);
   const [summary, setSummary] = useState<AttendanceSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dateRange] = useState(getMonthRange);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [dateRange, setDateRange] = useState(getMonthRange);
+
+  const handleMonthChange = (monthStr: string) => {
+    setSelectedMonth(monthStr);
+    const [y, m] = monthStr.split("-").map(Number);
+    if (!y || !m) return;
+    const start = `${y}-${String(m).padStart(2, "0")}-01`;
+    const lastDay = new Date(y, m, 0).getDate();
+    const end = `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+    setDateRange({ startDate: start, endDate: end });
+  };
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       if (selfMode) {
         const data = await getMyAttendance(dateRange);
@@ -65,7 +81,8 @@ export default function AttendancePage() {
         setRecords(recs);
         setSummary(sum);
       }
-    } catch {
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Failed to load attendance records.");
     } finally {
       setLoading(false);
     }
@@ -88,7 +105,7 @@ export default function AttendancePage() {
     <ProtectedRoute page="attendance">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-black text-slate-900 tracking-tight">
               {selfMode ? "My Attendance" : "Staff Attendance"}
@@ -97,14 +114,29 @@ export default function AttendancePage() {
               {selfMode ? "Track your punch in/out history" : "Monitor your team's attendance"}
             </p>
           </div>
-          <button
-            onClick={fetchData}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-all"
-          >
-            <RefreshCw size={13} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => handleMonthChange(e.target.value)}
+              className="px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#0071e3]"
+            />
+            <button
+              onClick={fetchData}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-all"
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
         </div>
+
+        {error && (
+          <div className="flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-xs font-semibold">
+            <span>{error}</span>
+            <button onClick={fetchData} className="underline font-bold">Retry</button>
+          </div>
+        )}
 
         {/* Punch Button for staff/manager */}
         {(role === "staff" || role === "manager") && <PunchButton onStatusChange={fetchData} />}

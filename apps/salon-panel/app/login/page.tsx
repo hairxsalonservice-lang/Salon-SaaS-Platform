@@ -56,6 +56,15 @@ export default function LoginPage() {
 
   async function handleResetSubmit(): Promise<void> {
     if (!otp || !newPassword) { setForgotError("Please fill in all fields."); return; }
+    if (
+      newPassword.length < 8 ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[0-9]/.test(newPassword) ||
+      !/[!@#$%^&*]/.test(newPassword)
+    ) {
+      setForgotError("Password must be 8+ chars with uppercase, number, and special character (!@#$%^&*).");
+      return;
+    }
     if (newPassword !== confirmPassword) { setForgotError("Passwords do not match."); return; }
     setForgotError("");
     setForgotLoading(true);
@@ -230,6 +239,13 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+
+            <p className="text-center text-[12px] text-[#6e6e73] pt-1">
+              New salon owner?{" "}
+              <a href="/register" className="text-[#0071e3] font-semibold hover:underline">
+                Register your salon
+              </a>
+            </p>
           </div>
         </div>
 

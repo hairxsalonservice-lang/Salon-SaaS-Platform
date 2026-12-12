@@ -3,6 +3,7 @@
 
 import React, { useState, useRef } from "react";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import {
   UploadCloud,
   CheckCircle2,
@@ -26,6 +27,7 @@ export default function GalleryPage() {
   
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [imageToDelete, setImageToDelete] = useState<string | null>(null);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -147,8 +149,14 @@ export default function GalleryPage() {
     }
   };
 
-  const handleDeleteImage = async (imageUrlToRemove: string) => {
-    if (!confirm("Are you sure you want to remove this image?")) return;
+  const handleDeleteImage = (imageUrlToRemove: string) => {
+    setImageToDelete(imageUrlToRemove);
+  };
+
+  const confirmDeleteImage = async () => {
+    if (!imageToDelete) return;
+    const imageUrlToRemove = imageToDelete;
+    setImageToDelete(null);
 
     const salonId = salon?._id || user?.salonId;
     if (!salonId) return;
@@ -168,11 +176,12 @@ export default function GalleryPage() {
            salon: res.data.data.salon || res.data.data,
          }));
       }
+      apiClient.delete("/upload", { data: { url: imageUrlToRemove } }).catch(() => {});
       
       showSuccess("Image removed successfully.");
     } catch (err: unknown) {
       const errorObj = err as { response?: { data?: { message?: string } }, message?: string };
-      alert("Failed to remove image: " + (errorObj?.response?.data?.message || errorObj?.message));
+      setError("Failed to remove image: " + (errorObj?.response?.data?.message || errorObj?.message));
     }
   };
 
@@ -326,6 +335,15 @@ export default function GalleryPage() {
         </div>
 
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(imageToDelete)}
+        title="Remove Image"
+        message="Are you sure you want to remove this image from your salon gallery?"
+        confirmLabel="Remove"
+        onConfirm={confirmDeleteImage}
+        onCancel={() => setImageToDelete(null)}
+      />
     </ProtectedRoute>
   );
 }

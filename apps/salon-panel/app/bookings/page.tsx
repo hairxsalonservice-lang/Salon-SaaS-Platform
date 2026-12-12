@@ -105,7 +105,7 @@ function getDurationMins(a: any): number {
 }
 
 function getPrice(a: any): string {
-  const price = a.pricePaid || a.serviceId?.price || 30000;
+  const price = a.pricePaid ?? a.serviceId?.price ?? 0;
   return `₹${(price / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
@@ -497,23 +497,8 @@ export default function BookingsPage() {
     );
   });
 
-  // Demo fallback item matching user screenshot if DB has 0 items
-  const demoFallbackList: any[] = [
-    {
-      _id: "demo-1",
-      customerId: { name: "om prasad" },
-      serviceId: { name: "Facial", durationMinutes: 30, price: 30000 },
-      staffId: { name: "Rajesh Patro" },
-      branchId: { name: "Ramesh salon" },
-      date: "2026-09-11",
-      startTime: "09:30 AM",
-      status: "CANCELLED",
-      pricePaid: 30000,
-    },
-  ];
-
-  const displayList = filtered.length > 0 ? filtered : (appointments.length === 0 && !loading ? demoFallbackList : []);
-  const activeTotalItems = totalItems > 0 ? totalItems : displayList.length;
+  const displayList = filtered;
+  const activeTotalItems = search.trim() ? filtered.length : totalItems;
 
   async function handleUpdateStatus(id: string, status: AppointmentStatus, note?: string, paymentMethod?: string) {
     setUpdatingId(id);
@@ -528,7 +513,7 @@ export default function BookingsPage() {
       );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to update status";
-      alert(message);
+      setError(message);
     } finally {
       setUpdatingId(null);
     }
@@ -705,7 +690,7 @@ export default function BookingsPage() {
           </div>
 
           {/* Branch Filter Select */}
-          <div className="relative w-48">
+          <div className="relative w-full sm:w-48">
             <Building2 size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#0071e3]" />
             <select
               value={branchFilter}
@@ -725,7 +710,7 @@ export default function BookingsPage() {
           </div>
 
           {/* Status Filter Select */}
-          <div className="relative w-44">
+          <div className="relative w-full sm:w-44">
             <Clock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#0071e3]" />
             <select
               value={statusFilter}
@@ -744,7 +729,7 @@ export default function BookingsPage() {
           </div>
 
           {/* Per Page Select */}
-          <div className="relative w-40">
+          <div className="relative w-full sm:w-40">
             <select
               value={String(pageSize)}
               onChange={(e) => {
@@ -864,25 +849,25 @@ export default function BookingsPage() {
 
                         {/* STAFF */}
                         <td className="py-4 px-4 font-medium text-slate-700 whitespace-nowrap">
-                          {getName(a.staffId, "Rajesh Patro")}
+                          {getName(a.staffId, "—")}
                         </td>
 
                         {/* BRANCH Pill Tag */}
                         <td className="py-4 px-4 whitespace-nowrap">
                           <span className="bg-sky-50 text-sky-600 border border-sky-100 px-2.5 py-1 rounded-lg text-xs font-extrabold inline-flex items-center gap-1">
                             <MapPin size={11} className="text-sky-500" />
-                            {getName(a.branchId, "Ramesh salon")}
+                            {getName(a.branchId, "—")}
                           </span>
                         </td>
 
                         {/* DATE */}
                         <td className="py-4 px-4 font-medium text-slate-600 whitespace-nowrap">
-                          {a.date || "2026-09-11"}
+                          {a.date || "—"}
                         </td>
 
                         {/* TIME */}
                         <td className="py-4 px-4 font-bold text-slate-800 whitespace-nowrap">
-                          {a.startTime || "09:30 AM"}
+                          {a.startTime || "—"}
                         </td>
 
                         {/* DURATION */}

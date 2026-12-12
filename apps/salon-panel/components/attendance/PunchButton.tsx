@@ -27,7 +27,9 @@ export default function PunchButton({ onStatusChange }: { onStatusChange?: () =>
   useEffect(() => {
     getTodayStatus()
       .then((data) => setStatus(data))
-      .catch(() => {})
+      .catch((err: any) => {
+        setError(err?.response?.data?.message || "Could not load today's punch status.");
+      })
       .finally(() => setLoading(false));
   }, []);
 

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import AddStaffModal from "@/components/staff/AddStaffModal";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import apiClient from "@/lib/api-client";
 import { useBranch } from "@/hooks/useBranch";
 import {
@@ -129,19 +130,46 @@ export default function StaffPage() {
       return 0;
     });
 
-  async function handleDeactivate(staffId: string) {
-    if (!confirm("Are you sure you want to deactivate this staff member?")) return;
-    setDeactivatingId(staffId);
-    try {
-      await apiClient.delete(`/branches/${branchId}/staff/${staffId}`);
-      invalidateCache("staff_");
-      setStaffList((prev) => prev.map((s) => (s._id === staffId ? { ...s, isActive: false } : s)));
-      setSelectedStaff(null);
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to deactivate staff");
-    } finally {
-      setDeactivatingId(null);
-    }
+  const [confirmState, setConfirmState] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    variant?: "danger" | "primary";
+    hideCancel?: boolean;
+    onConfirm: () => void;
+  }>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+
+  function handleDeactivate(staffId: string) {
+    setConfirmState({
+      isOpen: true,
+      title: "Deactivate Staff Member",
+      message: "Are you sure you want to deactivate this staff member? They will no longer be able to sign in.",
+      confirmLabel: "Deactivate",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, isOpen: false }));
+        setDeactivatingId(staffId);
+        try {
+          await apiClient.delete(`/branches/${branchId}/staff/${staffId}`);
+          invalidateCache("staff_");
+          setStaffList((prev) => prev.map((s) => (s._id === staffId ? { ...s, isActive: false } : s)));
+          setSelectedStaff(null);
+        } catch (err: any) {
+          setConfirmState({
+            isOpen: true,
+            title: "Deactivation Failed",
+            message: err.response?.data?.message || "Failed to deactivate staff",
+            confirmLabel: "OK",
+            variant: "primary",
+            hideCancel: true,
+            onConfirm: () => setConfirmState((p) => ({ ...p, isOpen: false })),
+          });
+        } finally {
+          setDeactivatingId(null);
+        }
+      },
+    });
   }
 
   return (
@@ -427,6 +455,17 @@ export default function StaffPage() {
             onClose={() => setShowAddModal(false)}
           />
         )}
+
+        <ConfirmModal
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          variant={confirmState.variant}
+          hideCancel={confirmState.hideCancel}
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState((p) => ({ ...p, isOpen: false }))}
+        />
       </div>
     </ProtectedRoute>
   );
@@ -454,9 +493,13 @@ function StaffDrawer({
   onUpdated: () => void;
 }) {
   const [selectedBranch, setSelectedBranch] = useState(s.branchId || currentBranchId);
+  const [selectedRole, setSelectedRole] = useState(s.role.name.toLowerCase());
   const [reassigning, setReassigning] = useState(false);
   const [reassignError, setReassignError] = useState("");
+  const [updatingRole, setUpdatingRole] = useState(false);
+  const [roleError, setRoleError] = useState("");
   const [activating, setActivating] = useState(false);
+  const [activateError, setActivateError] = useState("");
 
   const isManager = s.role.name.toLowerCase() === "manager";
   const avatarStyle = isManager
@@ -491,6 +534,7 @@ function StaffDrawer({
 
   async function handleActivate() {
     setActivating(true);
+    setActivateError("");
     try {
       const fromBranch = staffBranchId || currentBranchId;
       await apiClient.patch(`/branches/${fromBranch}/staff/${s._id}`, {
@@ -498,9 +542,28 @@ function StaffDrawer({
       });
       onUpdated();
       onClose();
-    } catch {
+    } catch (err: any) {
+      setActivateError(err?.response?.data?.message || "Failed to activate staff member");
     } finally {
       setActivating(false);
+    }
+  }
+
+  async function handleRoleChange() {
+    if (selectedRole === s.role.name.toLowerCase()) return;
+    setUpdatingRole(true);
+    setRoleError("");
+    try {
+      const fromBranch = staffBranchId || currentBranchId;
+      await apiClient.patch(`/branches/${fromBranch}/staff/${s._id}`, {
+        newRole: selectedRole,
+      });
+      onUpdated();
+      onClose();
+    } catch (err: any) {
+      setRoleError(err?.response?.data?.message || "Failed to update role");
+    } finally {
+      setUpdatingRole(false);
     }
   }
 
@@ -603,9 +666,37 @@ function StaffDrawer({
           </div>
         )}
 
+        {/* Role Management */}
+        {canManage && s.role.name.toLowerCase() !== "owner" && (
+          <div className="mb-6">
+            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+              Role
+            </label>
+            <select
+              value={selectedRole}
+              onChange={(e) => setSelectedRole(e.target.value)}
+              className="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200/60 rounded-2xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0071e3]/20 focus:border-[#0071e3]"
+            >
+              <option value="staff">Staff</option>
+              <option value="manager">Manager</option>
+            </select>
+            {roleError && <p className="text-[11px] text-rose-500 font-medium mt-1.5">{roleError}</p>}
+            {selectedRole !== s.role.name.toLowerCase() && (
+              <button
+                onClick={handleRoleChange}
+                disabled={updatingRole}
+                className="mt-2.5 w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs py-2.5 rounded-2xl transition-all disabled:opacity-50"
+              >
+                {updatingRole ? "Updating Role..." : "Update Role"}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Activate / Deactivate Button */}
         {canManage && (
           <div className="pt-2 border-t border-slate-100">
+            {activateError && <p className="text-[11px] text-rose-500 font-medium mb-2">{activateError}</p>}
             {s.isActive ? (
               <button
                 onClick={() => onDeactivate(s._id)}

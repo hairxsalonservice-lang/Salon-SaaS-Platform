@@ -22,6 +22,7 @@ import {
 import apiClient from "@/lib/api-client";
 import { useBranch } from "@/hooks/useBranch";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 
 type OfferType = "percentage" | "fixed";
 type OfferTab = "Active" | "Upcoming" | "Expired";
@@ -176,6 +177,7 @@ export default function OffersPage() {
   const [form, setForm] = useState<OfferForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const fetchOffers = async () => {
     try {
@@ -375,8 +377,14 @@ export default function OffersPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this offer?")) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteOffer = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     try {
       await apiClient.delete(`/salon-offers/${id}`);
       setOffers((prev) => prev.filter((o) => o._id !== id));
@@ -1047,6 +1055,15 @@ export default function OffersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetId)}
+        title="Delete Offer"
+        message="Are you sure you want to delete this offer? This action cannot be undone."
+        confirmLabel="Delete Offer"
+        onConfirm={confirmDeleteOffer}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
     </ProtectedRoute>
   );

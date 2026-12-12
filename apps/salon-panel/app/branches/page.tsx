@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Modal from "@/components/ui/Modal";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import apiClient from "@/lib/api-client";
 import { useBranch } from "@/hooks/useBranch";
 import GooglePlaceSearch, { PlaceResult } from "@/components/GooglePlaceSearch";
@@ -103,6 +104,7 @@ export default function BranchesPage() {
   const [sortBy, setSortBy] = useState("newest");
   const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [duplicateBranch, setDuplicateBranch] = useState<Branch | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const fetchBranches = useCallback(async () => {
@@ -175,17 +177,44 @@ export default function BranchesPage() {
       return 0;
     });
 
+  const [confirmState, setConfirmState] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    variant?: "danger" | "primary";
+    hideCancel?: boolean;
+    onConfirm: () => void;
+  }>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+
   // Delete Branch
-  async function handleDeleteBranch(branchId: string, e?: React.MouseEvent) {
+  function handleDeleteBranch(branchId: string, e?: React.MouseEvent) {
     if (e) e.stopPropagation();
-    if (!confirm("Are you sure you want to delete this branch?")) return;
-    try {
-      await apiClient.delete(`/salons/${salonId}/branches/${branchId}`);
-      invalidateCache("branches_");
-      setBranches((prev) => prev.filter((b) => b._id !== branchId));
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to delete branch");
-    }
+    setConfirmState({
+      isOpen: true,
+      title: "Delete Branch",
+      message: "Are you sure you want to delete this branch? All branch data will be affected.",
+      confirmLabel: "Delete",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, isOpen: false }));
+        try {
+          await apiClient.delete(`/salons/${salonId}/branches/${branchId}`);
+          invalidateCache("branches_");
+          setBranches((prev) => prev.filter((b) => b._id !== branchId));
+        } catch (err: any) {
+          setConfirmState({
+            isOpen: true,
+            title: "Could Not Delete",
+            message: err.response?.data?.message || "Failed to delete branch",
+            confirmLabel: "OK",
+            variant: "primary",
+            hideCancel: true,
+            onConfirm: () => setConfirmState((p) => ({ ...p, isOpen: false })),
+          });
+        }
+      },
+    });
   }
 
   return (
@@ -383,6 +412,7 @@ export default function BranchesPage() {
                           <button
                             onClick={() => {
                               setActiveMenuId(null);
+                              setDuplicateBranch(b);
                               setShowAddModal(true);
                             }}
                             className="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center gap-2"
@@ -469,14 +499,30 @@ export default function BranchesPage() {
         {showAddModal && (
           <AddBranchModal
             salonId={salonId}
+            initialBranch={duplicateBranch}
             onSuccess={() => {
               setShowAddModal(false);
+              setDuplicateBranch(null);
               invalidateCache("branches_");
               fetchBranches();
             }}
-            onClose={() => setShowAddModal(false)}
+            onClose={() => {
+              setShowAddModal(false);
+              setDuplicateBranch(null);
+            }}
           />
         )}
+
+        <ConfirmModal
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          variant={confirmState.variant}
+          hideCancel={confirmState.hideCancel}
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState((p) => ({ ...p, isOpen: false }))}
+        />
       </div>
     </ProtectedRoute>
   );
@@ -804,10 +850,12 @@ function BranchDrawer({
 
 function AddBranchModal({
   salonId,
+  initialBranch,
   onSuccess,
   onClose,
 }: {
   salonId: string;
+  initialBranch?: Branch | null;
   onSuccess: () => void;
   onClose: () => void;
 }) {
@@ -819,14 +867,14 @@ function AddBranchModal({
   }));
 
   const [form, setForm] = useState({
-    name: "",
-    street: "",
-    city: "",
-    state: "",
-    pincode: "",
-    contactPhone: "",
-    contactEmail: "",
-    slotDurationMinutes: "60",
+    name: initialBranch ? `${initialBranch.name} (Copy)` : "",
+    street: initialBranch?.address?.street || "",
+    city: initialBranch?.address?.city || "",
+    state: initialBranch?.address?.state || "",
+    pincode: initialBranch?.address?.pincode || "",
+    contactPhone: initialBranch?.contactPhone || "",
+    contactEmail: initialBranch?.contactEmail || "",
+    slotDurationMinutes: String(initialBranch?.slotDurationMinutes || 60),
   });
   const [coordinates, setCoordinates] = useState<{ lat: number | null; lng: number | null }>({
     lat: null,
@@ -834,7 +882,9 @@ function AddBranchModal({
   });
   const [formattedAddress, setFormattedAddress] = useState<string>("");
 
-  const [workingHours, setWorkingHours] = useState(defaultHours);
+  const [workingHours, setWorkingHours] = useState(
+    initialBranch?.workingHours?.length ? initialBranch.workingHours : defaultHours
+  );
   const [fieldErrors, setFieldErrors] = useState<{ field: string; message: string }[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

@@ -62,9 +62,16 @@ function getName(field: unknown, defaultVal = "Walk-in"): string {
 
 function getPhone(field: unknown): string {
   if (typeof field === "object" && field !== null && "phone" in field) {
-    return (field as { phone?: string }).phone || "+91 98765 43210";
+    return (field as { phone?: string }).phone || "—";
   }
-  return "+91 98765 43210";
+  return "—";
+}
+
+function getDuration(field: unknown): number {
+  if (typeof field === "object" && field !== null && "durationMinutes" in field) {
+    return (field as { durationMinutes?: number }).durationMinutes || 30;
+  }
+  return 30;
 }
 
 function formatPrice(price: number): string {
@@ -111,6 +118,7 @@ export default function DashboardPage() {
   const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
   const [lastUpdated, setLastUpdated] = useState<string>("");
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Prevent overlapping refreshes (socket bursts used to fire several full
   // dashboard reloads at once).
@@ -139,6 +147,8 @@ export default function DashboardPage() {
     }
 
     try {
+      setFetchError(null);
+      let hadError = false;
       // Each request updates its own section as soon as it resolves, instead
       // of making the whole page wait for the slowest call.
       const requests = [
@@ -147,7 +157,7 @@ export default function DashboardPage() {
           .then((res) => {
             if (res.data?.data) setTodayOverview(res.data.data);
           })
-          .catch(() => {})
+          .catch(() => { hadError = true; })
           .finally(() => setTodayLoading(false)),
 
         apiClient
@@ -155,7 +165,7 @@ export default function DashboardPage() {
           .then((res) => {
             if (res.data?.data) setMonthOverview(res.data.data);
           })
-          .catch(() => {})
+          .catch(() => { hadError = true; })
           .finally(() => setMonthLoading(false)),
 
         apiClient
@@ -163,7 +173,7 @@ export default function DashboardPage() {
           .then((res) => {
             setYesterdayRevenue(res.data?.data?.revenue?.total || 0);
           })
-          .catch(() => {})
+          .catch(() => { hadError = true; })
           .finally(() => setYesterdayLoading(false)),
 
         apiClient
@@ -175,11 +185,14 @@ export default function DashboardPage() {
               setAppointments(list);
             }
           })
-          .catch(() => {})
+          .catch(() => { hadError = true; })
           .finally(() => setAppointmentsLoading(false)),
       ];
 
       await Promise.allSettled(requests);
+      if (hadError) {
+        setFetchError("Some dashboard metrics failed to load. Try refreshing.");
+      }
 
       const now = new Date();
       setLastUpdated(
@@ -235,7 +248,10 @@ export default function DashboardPage() {
     };
   }, [user, fetchDashboard]);
 
-  const upcomingList = appointments.slice(0, 5);
+  const upcomingList = appointments
+    .filter((a) => ["PENDING", "CONFIRMED", "IN_PROGRESS"].includes(a.status))
+    .slice(0, 5);
+  const recentList = appointments.slice(0, 3);
   const userName = user?.name?.split(" ")[0] || "Owner";
 
   const todayCardLoading = todayLoading && !todayOverview;
@@ -285,6 +301,14 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
+
+        {/* Error Banner */}
+        {fetchError && (
+          <div className="flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 text-xs font-semibold">
+            <span>{fetchError}</span>
+            <button onClick={() => fetchDashboard()} className="underline font-bold ml-3">Retry</button>
+          </div>
+        )}
 
         {/* 4 Metric Cards Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -458,8 +482,8 @@ export default function DashboardPage() {
                             <p className="text-[10px] font-medium text-slate-400">{getPhone(item.customerId)}</p>
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
-                            <p className="text-xs font-bold text-slate-900">{getName(item.serviceId, "Hair Cut")}</p>
-                            <p className="text-[10px] font-medium text-slate-400">30 min</p>
+                            <p className="text-xs font-bold text-slate-900">{getName(item.serviceId, "Service")}</p>
+                            <p className="text-[10px] font-medium text-slate-400">{getDuration(item.serviceId)} min</p>
                           </td>
                           <td className="py-2.5 px-3 text-xs font-medium text-slate-400 whitespace-nowrap">
                             {getName(item.staffId, "—")}
@@ -516,28 +540,32 @@ export default function DashboardPage() {
                 </button>
 
                 {/* 3. Staff Management */}
-                <button
-                  onClick={() => router.push("/staff")}
-                  className="bg-[#f0fdf4] text-[#16a34a] hover:bg-[#dcfce7] border border-[#dcfce7] rounded-xl p-2.5 flex items-center justify-between text-xs font-bold transition-all shadow-2xs group"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Users size={15} className="shrink-0" />
-                    <span className="truncate">Staff Management</span>
-                  </div>
-                  <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform shrink-0 ml-1" />
-                </button>
+                {user?.role !== "staff" && (
+                  <button
+                    onClick={() => router.push("/staff")}
+                    className="bg-[#f0fdf4] text-[#16a34a] hover:bg-[#dcfce7] border border-[#dcfce7] rounded-xl p-2.5 flex items-center justify-between text-xs font-bold transition-all shadow-2xs group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Users size={15} className="shrink-0" />
+                      <span className="truncate">Staff Management</span>
+                    </div>
+                    <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform shrink-0 ml-1" />
+                  </button>
+                )}
 
                 {/* 4. View Reports */}
-                <button
-                  onClick={() => router.push("/reports")}
-                  className="bg-[#fff7ed] text-[#ea580c] hover:bg-[#ffedd5] border border-[#ffedd5] rounded-xl p-2.5 flex items-center justify-between text-xs font-bold transition-all shadow-2xs group"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BarChart3 size={15} className="shrink-0" />
-                    <span className="truncate">View Reports</span>
-                  </div>
-                  <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform shrink-0 ml-1" />
-                </button>
+                {user?.role !== "staff" && (
+                  <button
+                    onClick={() => router.push("/reports")}
+                    className="bg-[#fff7ed] text-[#ea580c] hover:bg-[#ffedd5] border border-[#ffedd5] rounded-xl p-2.5 flex items-center justify-between text-xs font-bold transition-all shadow-2xs group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BarChart3 size={15} className="shrink-0" />
+                      <span className="truncate">View Reports</span>
+                    </div>
+                    <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform shrink-0 ml-1" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -579,15 +607,15 @@ export default function DashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {upcomingList.slice(0, 3).map((item) => (
+                      {recentList.map((item) => (
                         <tr key={item._id} className="hover:bg-slate-50/50 transition-colors">
                           <td className="py-2 pr-2 whitespace-nowrap">
                             <p className="text-xs font-bold text-slate-900">{getName(item.customerId)}</p>
                             <p className="text-[10px] font-medium text-slate-400">{getPhone(item.customerId)}</p>
                           </td>
                           <td className="py-2 px-2 whitespace-nowrap">
-                            <p className="text-xs font-bold text-slate-900">{getName(item.serviceId, "Hair Cut")}</p>
-                            <p className="text-[10px] font-medium text-slate-400">30 min</p>
+                            <p className="text-xs font-bold text-slate-900">{getName(item.serviceId, "Service")}</p>
+                            <p className="text-[10px] font-medium text-slate-400">{getDuration(item.serviceId)} min</p>
                           </td>
                           <td className="py-2 px-2 whitespace-nowrap">
                             <p className="text-xs font-bold text-slate-900">{item.date || getToday()}</p>

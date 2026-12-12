@@ -8,7 +8,7 @@ import BranchTopBar from "@/components/BranchTopBar";
 import { useRouter, usePathname } from "next/navigation";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "@/store";
-import { logout } from "@/store/slices/authSlice";
+import { logout, logoutThunk } from "@/store/slices/authSlice";
 import { useEffect, useState } from "react";
 import BookingNotificationToast from "@/components/ui/BookingNotificationToast";
 import { tokenStorage } from "@/lib/api-client";
@@ -132,7 +132,7 @@ export default function LayoutWrapper({
       (user as any)?.salon?.name ||
       (user as any)?.salonName ||
       selectedBranch?.name ||
-      (user ? "Ramesh Salon" : null);
+      (user ? "HairX Salon" : null);
 
     if (sName) {
       document.title = `HairX - ${sName}`;
@@ -184,7 +184,7 @@ export default function LayoutWrapper({
           email={user.email}
           initials={user.initials}
           userId={user.id}
-          salonName={salon?.name || salonDetails?.name || "Ramesh Salon"}
+          salonName={salon?.name || salonDetails?.name || "HairX Salon"}
           isOpen={sidebarOpen}
           collapsed={collapsed}
           onToggleCollapse={handleToggleCollapse}
@@ -192,10 +192,9 @@ export default function LayoutWrapper({
             router.push(`/${page}`);
             setSidebarOpen(false);
           }}
-          onLogout={() => {
-            tokenStorage.clearTokens();
+          onLogout={async () => {
             clearUnreadCountCache();
-            dispatch(logout());
+            await dispatch(logoutThunk() as any);
             router.replace("/login");
           }}
           onChangePassword={() => setChangePasswordOpen(true)}

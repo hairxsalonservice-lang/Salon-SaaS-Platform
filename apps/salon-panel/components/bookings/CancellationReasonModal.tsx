@@ -26,6 +26,7 @@ export default function CancellationReasonModal({
 }: CancellationReasonModalProps) {
   const [reason, setReason] = useState(PRESET_REASONS[0]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   if (!isOpen || !appointment) return null;
 
@@ -37,11 +38,12 @@ export default function CancellationReasonModal({
     if (!reason.trim() || isSubmitting) return;
 
     setIsSubmitting(true);
+    setErrorMsg("");
     try {
       await onConfirmCancel(appointment._id || appointment.id, reason.trim());
       onClose();
     } catch (err: any) {
-      alert(err.message || "Failed to cancel appointment");
+      setErrorMsg(err.message || "Failed to cancel appointment");
     } finally {
       setIsSubmitting(false);
     }
@@ -68,6 +70,12 @@ export default function CancellationReasonModal({
             <X size={16} />
           </button>
         </div>
+
+        {errorMsg && (
+          <div className="mx-6 mt-4 rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs font-semibold text-red-600">
+            {errorMsg}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Summary Pill */}

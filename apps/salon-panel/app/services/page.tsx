@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Modal from "@/components/ui/Modal";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import apiClient from "@/lib/api-client";
 import {
   Search,
@@ -206,19 +207,46 @@ export default function ServicesPage() {
       return 0;
     });
 
+  const [confirmState, setConfirmState] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    variant?: "danger" | "primary";
+    hideCancel?: boolean;
+    onConfirm: () => void;
+  }>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+
   // Delete
-  async function handleDelete(serviceId: string) {
-    if (!confirm("Are you sure you want to delete this service?")) return;
-    setDeletingId(serviceId);
-    try {
-      await apiClient.delete(`/branches/${branchId}/services/${serviceId}`);
-      invalidateCache("services_");
-      setServices((prev) => prev.filter((s) => s._id !== serviceId));
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to delete service");
-    } finally {
-      setDeletingId(null);
-    }
+  function handleDelete(serviceId: string) {
+    setConfirmState({
+      isOpen: true,
+      title: "Delete Service",
+      message: "Are you sure you want to delete this service? This action cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmState((p) => ({ ...p, isOpen: false }));
+        setDeletingId(serviceId);
+        try {
+          await apiClient.delete(`/branches/${branchId}/services/${serviceId}`);
+          invalidateCache("services_");
+          setServices((prev) => prev.filter((s) => s._id !== serviceId));
+        } catch (err: any) {
+          setConfirmState({
+            isOpen: true,
+            title: "Could Not Delete",
+            message: err.response?.data?.message || "Failed to delete service",
+            confirmLabel: "OK",
+            variant: "primary",
+            hideCancel: true,
+            onConfirm: () => setConfirmState((p) => ({ ...p, isOpen: false })),
+          });
+        } finally {
+          setDeletingId(null);
+        }
+      },
+    });
   }
 
   return (
@@ -523,6 +551,17 @@ export default function ServicesPage() {
             onClose={() => setEditingService(null)}
           />
         )}
+
+        <ConfirmModal
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          variant={confirmState.variant}
+          hideCancel={confirmState.hideCancel}
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState((p) => ({ ...p, isOpen: false }))}
+        />
       </div>
     </ProtectedRoute>
   );
@@ -566,6 +605,7 @@ function ServiceFormModal({
     durationMinutes: service ? String(service.durationMinutes) : "",
     packageOfferTag: service?.packageOfferTag || "",
     imageUrl: service?.imageUrl || service?.image || "",
+    isActive: service?.isActive ?? true,
   });
 
   const [includedServices, setIncludedServices] = useState<string[]>(
@@ -680,6 +720,7 @@ function ServiceFormModal({
       imageUrl: form.imageUrl.trim() || undefined,
       image: form.imageUrl.trim() || undefined,
       includedServices: includedServices.length > 0 ? includedServices : undefined,
+      ...(isEditing ? { isActive: form.isActive } : {}),
     };
 
     try {
@@ -903,6 +944,21 @@ function ServiceFormModal({
             className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-slate-900 shadow-xs"
           />
         </div>
+
+        {isEditing && (
+          <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+            <div>
+              <p className="text-xs font-bold text-slate-800">Active Service</p>
+              <p className="text-[11px] text-slate-500">Inactive services are hidden from customer booking</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+              className="w-4 h-4 accent-slate-900"
+            />
+          </label>
+        )}
 
         {serverError && (
           <div className="flex items-center gap-2 text-rose-600 bg-rose-50 border border-rose-200/80 rounded-xl px-3 py-2.5 text-xs font-medium">

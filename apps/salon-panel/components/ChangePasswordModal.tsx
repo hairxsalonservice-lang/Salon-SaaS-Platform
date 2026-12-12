@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useDispatch } from "react-redux";
+import { useRouter } from "next/navigation";
+import { logout } from "@/store/slices/authSlice";
 import {
   X,
   Lock,
@@ -23,6 +26,8 @@ export default function ChangePasswordModal({
   isOpen,
   onClose,
 }: ChangePasswordModalProps) {
+  const dispatch = useDispatch();
+  const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -93,7 +98,9 @@ export default function ChangePasswordModal({
         setSuccess(true);
         setTimeout(() => {
           handleClose();
-        }, 2000);
+          dispatch(logout());
+          router.replace("/login");
+        }, 1600);
       } else {
         setError(res.message || "Failed to update password. Please try again.");
       }

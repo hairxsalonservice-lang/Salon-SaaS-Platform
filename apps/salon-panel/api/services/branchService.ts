@@ -11,7 +11,7 @@ export async function createBranch(salonId: string, payload: CreateBranchPayload
 }
 
 export async function getBranches(salonId: string) {
-  const { data } = await apiClient.get<ApiResponse<Branch[]>>(`/salons/${salonId}/branches`);
+  const { data } = await apiClient.get<ApiResponse<{ branches: Branch[]; pagination?: unknown }>>(`/salons/${salonId}/branches`);
   return data;
 }
 

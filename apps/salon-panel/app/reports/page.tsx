@@ -269,17 +269,23 @@ const PAYMENT_META = {
 
 const PRIMARY_PAYMENT_METHODS = ["cash", "upi", "card"] as const;
 
-// SVG Sparkline Component
-function Sparkline({ color }: { color: string }) {
+// SVG Sparkline Component — plots actual numeric series when available
+function Sparkline({ color, values = [] }: { color: string; values?: number[] }) {
+  const pts = values.length >= 2 ? values : [0, 0];
+  const max = Math.max(...pts, 1);
+  const min = Math.min(...pts, 0);
+  const span = Math.max(max - min, 1);
+  const d = pts
+    .map((v, i) => {
+      const x = (i / (pts.length - 1)) * 100;
+      const y = 21 - ((v - min) / span) * 17;
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(" ");
+
   return (
     <svg className="w-full h-8 overflow-visible" viewBox="0 0 100 24" fill="none">
-      <path
-        d="M0 20 C 20 15, 40 22, 60 10 C 80 18, 90 5, 100 12"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-        fill="none"
-      />
+      <path d={d} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </svg>
   );
 }
@@ -297,6 +303,7 @@ export default function ReportsPage() {
   const [staffPerf, setStaffPerf] = useState<StaffPerf[]>([]);
   const [dailyBookings, setDailyBookings] = useState<DailyBooking[]>([]);
   const [breakdown, setBreakdown] = useState<BookingBreakdown | null>(null);
+  const [slotUtil, setSlotUtil] = useState<{ total: number; available: number; booked: number; blocked: number; utilizationRate: number } | null>(null);
   const [hoveredDay, setHoveredDay] = useState<DailyBooking | null>(null);
 
   const fetchReports = useCallback(async () => {
@@ -313,14 +320,16 @@ export default function ReportsPage() {
       setBreakdown(breakdownRes.data.data);
       setLoading(false);
 
-      const [popularRes, staffRes, dailyRes] = await Promise.all([
+      const [popularRes, staffRes, dailyRes, utilRes] = await Promise.all([
         apiClient.get("/reports/popular-services", { params }),
         apiClient.get("/reports/staff-performance", { params }),
         apiClient.get("/reports/daily-bookings", { params }),
+        apiClient.get("/reports/slot-utilization", { params: { date: dates.endDate } }).catch(() => null),
       ]);
       setPopularServices(popularRes.data.data?.popularServices || []);
       setStaffPerf(staffRes.data.data?.staffPerformance || []);
       setDailyBookings(dailyRes.data.data?.dailyBookings || []);
+      setSlotUtil(utilRes?.data?.data?.slots || null);
     } catch {
       setError("Failed to load reports");
       setLoading(false);
@@ -461,7 +470,7 @@ export default function ReportsPage() {
             </div>
             <div className="mt-3">
               <ChangeBadge change={overview?.revenue?.change} />
-              <Sparkline color="#3b82f6" />
+              <Sparkline color="#3b82f6" values={fullDailyList.map((d) => d.revenue)} />
             </div>
           </div>
 
@@ -478,7 +487,7 @@ export default function ReportsPage() {
             </div>
             <div className="mt-3">
               <ChangeBadge change={overview?.appointments?.totalChange} />
-              <Sparkline color="#10b981" />
+              <Sparkline color="#10b981" values={fullDailyList.map((d) => d.total)} />
             </div>
           </div>
 
@@ -495,7 +504,7 @@ export default function ReportsPage() {
             </div>
             <div className="mt-3">
               <ChangeBadge change={overview?.appointments?.completedChange} />
-              <Sparkline color="#10b981" />
+              <Sparkline color="#10b981" values={fullDailyList.map((d) => d.completed)} />
             </div>
           </div>
 
@@ -512,7 +521,7 @@ export default function ReportsPage() {
             </div>
             <div className="mt-3">
               <ChangeBadge change={overview?.appointments?.cancelledChange} />
-              <Sparkline color="#f43f5e" />
+              <Sparkline color="#f43f5e" values={fullDailyList.map((d) => d.cancelled)} />
             </div>
           </div>
 
@@ -529,7 +538,7 @@ export default function ReportsPage() {
             </div>
             <div className="mt-3">
               <ChangeBadge change={overview?.appointments?.pendingChange} />
-              <Sparkline color="#f59e0b" />
+              <Sparkline color="#f59e0b" values={fullDailyList.map((d) => Math.max(0, d.total - d.completed - d.cancelled))} />
             </div>
           </div>
 
@@ -546,11 +555,26 @@ export default function ReportsPage() {
             </div>
             <div className="mt-3">
               <ChangeBadge change={overview?.appointments?.noShowChange} />
-              <Sparkline color="#a855f7" />
+              <Sparkline color="#a855f7" values={fullDailyList.map((d) => d.cancelled)} />
             </div>
           </div>
 
         </div>
+
+        {slotUtil && (
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Slot Utilization ({dates.endDate})</p>
+              <p className="text-xl font-black text-slate-900 mt-0.5">{slotUtil.utilizationRate}% utilized</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-600">
+              <span>Total: <strong className="text-slate-900">{slotUtil.total}</strong></span>
+              <span>Booked: <strong className="text-emerald-600">{slotUtil.booked}</strong></span>
+              <span>Available: <strong className="text-blue-600">{slotUtil.available}</strong></span>
+              <span>Blocked: <strong className="text-rose-600">{slotUtil.blocked}</strong></span>
+            </div>
+          </div>
+        )}
 
         {/* Charts Grid Row */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">

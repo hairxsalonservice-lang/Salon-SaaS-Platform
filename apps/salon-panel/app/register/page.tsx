@@ -59,7 +59,9 @@ export default function RegisterPage() {
       [/[0-9]/, "A number"],
       [/[!@#$%^&*]/, "A special character (!@#$%^&*)"],
     ];
-    if (password) {
+    if (!password) {
+      errs.password = "Password is required";
+    } else {
       const failed = passwordRules.find(([re]) => !re.test(password));
       if (failed) errs.password = `Password needs: ${failed[1]}`;
     }

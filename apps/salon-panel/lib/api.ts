@@ -99,20 +99,24 @@ export interface UpdateSalonPayload {
 export interface Branch {
   _id: string;
   name: string;
-  salon: string;
+  salonId?: string;
+  salon?: string;
   address: {
     street: string;
     city: string;
     state: string;
     pincode: string;
   };
-  phone: string;
-  email?: string;
-  operatingHours: {
-    open: string;
-    close: string;
-  };
-  slotDuration: number;
+  contactPhone: string;
+  contactEmail?: string;
+  workingHours: {
+    day: number;
+    isOpen: boolean;
+    openTime: string;
+    closeTime: string;
+  }[];
+  slotDurationMinutes: number;
+  advanceBookingDays?: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -121,10 +125,11 @@ export interface Branch {
 export interface CreateBranchPayload {
   name: string;
   address: { street: string; city: string; state: string; pincode: string };
-  phone: string;
-  email?: string;
-  operatingHours: { open: string; close: string };
-  slotDuration?: number;
+  contactPhone: string;
+  contactEmail?: string;
+  workingHours: { day: number; isOpen: boolean; openTime: string; closeTime: string }[];
+  slotDurationMinutes?: number;
+  advanceBookingDays?: number;
 }
 
 export type UpdateBranchPayload = Partial<CreateBranchPayload>;
@@ -159,7 +164,8 @@ export interface CreateStaffPayload {
 export interface UpdateStaffPayload {
   name?: string;
   phone?: string;
-  specializations?: string[];
+  newBranchId?: string;
+  newRole?: "manager" | "staff";
   isActive?: boolean;
 }
 
@@ -176,9 +182,9 @@ export interface Service {
   description?: string;
   category: string;
   price: number; // paise (50000 = ₹500)
-  duration: number; // minutes
-  branch: string;
-  salon: string;
+  durationMinutes: number; // minutes
+  branchId?: string;
+  salonId?: string;
   eligibleStaff: string[];
   isActive: boolean;
   createdAt: string;
@@ -190,8 +196,9 @@ export interface CreateServicePayload {
   description?: string;
   category: string;
   price: number;
-  duration: number;
+  durationMinutes: number;
   eligibleStaff?: string[];
+  isActive?: boolean;
 }
 
 export type UpdateServicePayload = Partial<CreateServicePayload>;
@@ -277,7 +284,7 @@ export interface AttendanceSummary {
 
 // ── Slot ─────────────────────────────────
 
-export type SlotStatus = "available" | "booked" | "blocked" | "completed";
+export type SlotStatus = "AVAILABLE" | "BOOKED" | "BLOCKED" | "COMPLETED";
 
 export interface Slot {
   _id: string;
@@ -438,37 +445,38 @@ export interface PopularService {
   serviceId: string;
   name: string;
   category: string;
-  count: number;
-  revenue: number;
-  revenueDisplay: string;
+  totalBookings: number;
+  totalRevenue: number;
+  revenueDisplay?: string;
 }
 
 export interface StaffPerformance {
   staffId: string;
   name: string;
   totalAppointments: number;
-  completed: number;
-  cancelled: number;
-  noShow: number;
-  revenue: number;
-  revenueDisplay: string;
-  avgRating: number;
+  totalRevenue: number;
+  revenueDisplay?: string;
+  avgRating: number | string;
 }
 
 export interface DailyBooking {
   date: string;
-  count: number;
+  total: number;
+  completed: number;
+  cancelled: number;
   revenue: number;
-  revenueDisplay: string;
+  revenueDisplay?: string;
 }
 
 export interface SlotUtilization {
   date: string;
-  totalSlots: number;
-  booked: number;
-  available: number;
-  blocked: number;
-  utilizationRate: string;
+  slots: {
+    total: number;
+    booked: number;
+    available: number;
+    blocked: number;
+    utilizationRate: number;
+  };
 }
 
 export interface ReportQueryParams {

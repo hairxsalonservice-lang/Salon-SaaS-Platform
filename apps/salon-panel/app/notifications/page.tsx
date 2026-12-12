@@ -266,8 +266,25 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
-  const [readIds, setReadIds] = useState<Set<string>>(new Set());
+  const [readIds, setReadIds] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      const saved = localStorage.getItem("salon_panel_read_notif_ids");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return new Set(parsed);
+      }
+    } catch {}
+    return new Set();
+  });
   const [hasBackend, setHasBackend] = useState(false);
+
+  const persistReadIds = useCallback((next: Set<string>) => {
+    try {
+      const arr = Array.from(next).slice(-500);
+      localStorage.setItem("salon_panel_read_notif_ids", JSON.stringify(arr));
+    } catch {}
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
@@ -317,7 +334,11 @@ export default function NotificationsPage() {
 
   function markAsRead(item: NotifItem) {
     if (item.isRead || readIds.has(item.id)) return;
-    setReadIds((prev) => new Set(prev).add(item.id));
+    setReadIds((prev) => {
+      const next = new Set(prev).add(item.id);
+      persistReadIds(next);
+      return next;
+    });
     bumpUnreadCount(-1);
     if (hasBackend && item.id.length > 10) {
       markNotificationRead(item.id).catch(() => {});
@@ -325,14 +346,14 @@ export default function NotificationsPage() {
   }
 
   async function markAllAsRead() {
-    setReadIds(new Set(notifications.map((n) => n.id)));
+    const allIds = new Set(notifications.map((n) => n.id));
+    setReadIds(allIds);
+    persistReadIds(allIds);
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     seedUnreadCount(0);
     if (hasBackend) {
       try {
         await markAllNotificationsRead();
-        setNotifications((prev) =>
-          prev.map((n) => ({ ...n, isRead: true })),
-        );
       } catch {
         // silent
       }

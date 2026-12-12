@@ -79,11 +79,7 @@ function formatMoney(paise: number): string {
 }
 
 function serviceDuration(service: Service): number {
-  return (
-    (service as unknown as { durationMinutes?: number }).durationMinutes ||
-    service.duration ||
-    30
-  );
+  return service.durationMinutes || 30;
 }
 
 export default function NewBookingModal({

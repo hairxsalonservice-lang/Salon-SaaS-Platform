@@ -17,7 +17,7 @@ export async function createStaff(branchId: string, payload: CreateStaffPayload)
 }
 
 export async function getStaffList(branchId: string) {
-  const { data } = await apiClient.get<ApiResponse<Staff[]>>(`/branches/${branchId}/staff`);
+  const { data } = await apiClient.get<ApiResponse<{ staff: Staff[] }>>(`/branches/${branchId}/staff`);
   return data;
 }
 
@@ -37,7 +37,17 @@ export async function deleteStaff(branchId: string, staffId: string) {
 }
 
 export async function getStaffPermissions(branchId: string, staffId: string) {
-  const { data } = await apiClient.get<ApiResponse<{ extraPermissions: string[]; deniedPermissions: string[] }>>(
+  const { data } = await apiClient.get<
+    ApiResponse<{
+      userId: string;
+      name: string;
+      role: string;
+      rolePermissions: string[];
+      extraPermissions: string[];
+      deniedPermissions: string[];
+      finalPermissions: string[];
+    }>
+  >(
     `/branches/${branchId}/staff/${staffId}/permissions`,
   );
   return data;

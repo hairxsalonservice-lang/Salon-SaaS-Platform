@@ -97,7 +97,7 @@ export default function BookingDrawer({
 
   const serviceName = servicesList.length > 0
     ? servicesList.map((s) => getName(s, "Service")).join(", ")
-    : getName(a2.serviceId, "Facial");
+    : getName(a2.serviceId, "Service");
   const staffName = getName(a2.staffId, "Specialist");
   const branchName = getName(a2.branchId, "—");
 
@@ -161,7 +161,7 @@ export default function BookingDrawer({
               <div className="text-right">
                 <p className="text-xs font-bold text-rose-600">This booking was cancelled.</p>
                 <p className="text-[11px] font-medium text-slate-400 mt-0.5">
-                  on {dateStr}, 09:15 AM
+                  {dateStr}, {startTime}
                 </p>
               </div>
             </div>
@@ -209,6 +209,24 @@ export default function BookingDrawer({
               </div>
               <div className="text-right">
                 <p className="text-xs font-bold text-amber-600">Awaiting confirmation.</p>
+                <p className="text-[11px] font-medium text-slate-400 mt-0.5">
+                  {dateStr}, {startTime}
+                </p>
+              </div>
+            </div>
+          ) : status === "NO_SHOW" ? (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between mb-4 shadow-2xs">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-black shrink-0">
+                  <X size={18} strokeWidth={2.5} />
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-500">Status</p>
+                  <p className="text-base font-black text-slate-700 leading-tight">No Show</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-bold text-slate-600">Customer did not show up.</p>
                 <p className="text-[11px] font-medium text-slate-400 mt-0.5">
                   {dateStr}, {startTime}
                 </p>

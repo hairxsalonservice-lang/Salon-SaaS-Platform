@@ -160,6 +160,7 @@ export default function SchedulePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [selectedStaffForGenerate, setSelectedStaffForGenerate] = useState<string | null>(null);
 
@@ -356,7 +357,7 @@ export default function SchedulePage() {
       if (viewMode === "day") fetchDaySlots();
       else fetchWeekSlots();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to update slot");
+      setError(err.response?.data?.message || "Failed to update slot");
     } finally {
       setTogglingId(null);
     }
@@ -652,17 +653,30 @@ export default function SchedulePage() {
                           const isToggleable =
                             canManage && (slot.status === "AVAILABLE" || slot.status === "BLOCKED");
                           const isBookedOrCompleted = slot.status === "BOOKED" || slot.status === "COMPLETED";
+                          const hasTapDetails = isBookedOrCompleted || (slot.status === "BLOCKED" && Boolean(slot.blockReason));
+                          const isPopoverOpen = activeSlotId === slot._id;
                           const appt = slot.appointmentDetails;
 
                           return (
                             <div key={slot._id} className="relative group">
                               <button
-                                onClick={() => isToggleable && toggleSlot(slot)}
-                                disabled={togglingId === slot._id || !isToggleable}
+                                onClick={() => {
+                                  if (isToggleable) {
+                                    if (slot.status === "BLOCKED" && slot.blockReason && activeSlotId !== slot._id) {
+                                      setActiveSlotId(slot._id);
+                                      return;
+                                    }
+                                    setActiveSlotId(null);
+                                    toggleSlot(slot);
+                                  } else if (hasTapDetails) {
+                                    setActiveSlotId((prev) => (prev === slot._id ? null : slot._id));
+                                  }
+                                }}
+                                disabled={togglingId === slot._id || (!isToggleable && !hasTapDetails)}
                                 className={`
                                   w-full border rounded-xl p-3 text-center transition-all
                                   ${style.bg} ${style.border}
-                                  ${isToggleable ? "cursor-pointer hover:shadow-xs hover:scale-[1.02]" : "cursor-default"}
+                                  ${isToggleable || hasTapDetails ? "cursor-pointer hover:shadow-xs hover:scale-[1.02]" : "cursor-default"}
                                   ${togglingId === slot._id ? "opacity-50" : ""}
                                 `}
                               >
@@ -672,9 +686,9 @@ export default function SchedulePage() {
                                 </p>
                               </button>
 
-                              {/* Hover Tooltip / Popover Card */}
+                              {/* Hover / Tap Tooltip Popover Card */}
                               {isBookedOrCompleted ? (
-                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 w-56 sm:w-60 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-200 ease-out transform scale-95 group-hover:scale-100 origin-bottom">
+                                <div className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 w-56 sm:w-60 transition-all duration-200 ease-out transform origin-bottom ${isPopoverOpen ? "opacity-100 pointer-events-auto scale-100" : "opacity-0 pointer-events-none scale-95 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:scale-100"}`}>
                                   <div className="bg-white p-3.5 rounded-2xl shadow-xl border border-slate-200/90 text-left relative overflow-hidden">
                                     {/* Accent Header Bar */}
                                     {(() => {
@@ -733,7 +747,7 @@ export default function SchedulePage() {
                                   <div className="w-0 h-0 border-x-8 border-x-transparent border-t-8 border-t-white mx-auto -mt-0.5 drop-shadow-xs" />
                                 </div>
                               ) : slot.status === "BLOCKED" && slot.blockReason ? (
-                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 w-48 opacity-0 pointer-events-none group-hover:opacity-100 transition-all duration-200 transform scale-95 group-hover:scale-100 origin-bottom">
+                                <div className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 w-48 transition-all duration-200 transform origin-bottom ${isPopoverOpen ? "opacity-100 scale-100" : "opacity-0 pointer-events-none scale-95 group-hover:opacity-100 group-hover:scale-100"}`}>
                                   <div className="bg-rose-50 text-rose-800 p-2.5 rounded-xl text-xs font-medium border border-rose-200 shadow-md text-center">
                                     <p className="text-[10px] font-bold text-rose-500 uppercase tracking-wider mb-0.5">
                                       Blocked Reason
@@ -906,6 +920,10 @@ function GenerateSlotsModal({
       setError("All fields are required");
       return;
     }
+    if (form.endDate < form.startDate) {
+      setError("End date must be on or after start date");
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -982,10 +1000,10 @@ function GenerateSlotsModal({
 
       <div className="flex gap-3 mt-6 border-t border-slate-100 pt-4">
         <button
-          onClick={onClose}
+          onClick={() => (result ? onSuccess() : onClose())}
           className="flex-1 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs py-2.5 rounded-xl transition-all shadow-xs"
         >
-          Cancel
+          {result ? "Close" : "Cancel"}
         </button>
         {result ? (
           <button

@@ -12,16 +12,16 @@ import type {
 } from "@/lib/api";
 
 export async function generateSlots(branchId: string, payload: GenerateSlotsPayload) {
-  const { data } = await apiClient.post<ApiResponse<{ count: number }>>(
+  const { data } = await apiClient.post<ApiResponse<{ inserted: number; skipped: number; total: number }>>(
     `/branches/${branchId}/slots/generate`,
     payload,
   );
   return data;
 }
 
-export async function getSlots(branchId: string, date: string) {
-  const { data } = await apiClient.get<ApiResponse<Slot[]>>(`/branches/${branchId}/slots`, {
-    params: { date },
+export async function getSlots(branchId: string, date: string, params?: { status?: string; staffId?: string }) {
+  const { data } = await apiClient.get<ApiResponse<{ slots: Slot[] }>>(`/branches/${branchId}/slots`, {
+    params: { date, ...params },
   });
   return data;
 }
@@ -50,9 +50,10 @@ export async function unblockBulk(branchId: string, payload: { staffId: string; 
   return data;
 }
 
-export async function blockSlot(branchId: string, slotId: string) {
+export async function blockSlot(branchId: string, slotId: string, reason?: string) {
   const { data } = await apiClient.patch<ApiResponse<Slot>>(
     `/branches/${branchId}/slots/${slotId}/block`,
+    reason ? { reason } : {},
   );
   return data;
 }
