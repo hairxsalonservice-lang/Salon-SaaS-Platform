@@ -36,6 +36,7 @@ import BannerDetailScreen from "../screen/BannerDetailScreen";
 import LegalScreen from "../screen/LegalScreen";
 import AboutScreen from "../screen/AboutScreen";
 import AppearanceScreen from "../screen/AppearanceScreen";
+import ShopScreen from "../screen/ShopScreen";
 import MapScreen from "../screen/MapScreen";
 import OnboardingScreen from "../screen/OnboardingScreen";
 import InviteFriendsScreen from "../screen/InviteFriendsScreen";
@@ -96,10 +97,13 @@ const TABS = [
   { id: "Home", label: "Home", iconActive: "home", iconInactive: "home-outline" },
   { id: "Bookings", label: "Bookings", iconActive: "calendar", iconInactive: "calendar-outline" },
   { id: "Map", label: "Map", iconActive: "location", iconInactive: "location-outline" },
+  ...(!isIOS ? [{ id: "Shop", label: "Shop", iconActive: "bag-handle", iconInactive: "bag-handle-outline" }] : []),
   { id: "Profile", label: "Profile", iconActive: "person", iconInactive: "person-outline" },
 ];
 
-const TAB_ORDER = ["Home", "Bookings", "Map", "Profile"];
+const TAB_ORDER = isIOS
+  ? ["Home", "Bookings", "Map", "Profile"]
+  : ["Home", "Bookings", "Map", "Shop", "Profile"];
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const MainTabsScreen = React.memo(function MainTabsScreen({
@@ -136,6 +140,11 @@ const MainTabsScreen = React.memo(function MainTabsScreen({
             isActive={currentTab === "Map"}
           />
         </View>
+        {!isIOS && (
+          <View style={{ width: SCREEN_WIDTH }}>
+            <ShopScreen navigate={navigate} onScroll={handleScroll} />
+          </View>
+        )}
         <View style={{ width: SCREEN_WIDTH }}>
           <ProfileScreen navigate={navigate} onScroll={handleScroll} />
         </View>
@@ -593,6 +602,9 @@ export default function AppNavigator() {
             </Stack.Screen>
             <Stack.Screen name="InviteFriends">
               {() => <InviteFriendsScreen goBack={goBack} navigate={navigate} />}
+            </Stack.Screen>
+            <Stack.Screen name="Shop">
+              {() => <ShopScreen goBack={goBack} navigate={navigate} onScroll={handleScroll} />}
             </Stack.Screen>
             <Stack.Screen name="Bookings">
               {() => <BookingsScreen onBack={goBack} navigate={navigate} onScroll={handleScroll} />}

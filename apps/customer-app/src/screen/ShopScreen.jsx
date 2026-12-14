@@ -7,6 +7,7 @@ import {
   Platform,
   StatusBar,
   Alert,
+  TouchableOpacity,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { C, FF } from "../theme";
@@ -21,7 +22,7 @@ import { ScrollView } from "react-native";
 const TOP_INSET =
   Platform.OS === "ios" ? 52 : StatusBar.currentHeight ? StatusBar.currentHeight + 10 : 36;
 
-export default function ShopScreen({ navigate, onScroll }) {
+export default function ShopScreen({ goBack, navigate, onScroll }) {
   const { isDark } = useTheme();
   const [notified, setNotified] = useState(false);
   const selectedCity = useLocationStore((state) => state.selectedCity);
@@ -74,6 +75,11 @@ export default function ShopScreen({ navigate, onScroll }) {
 
       {/* Top Header */}
       <View style={styles.header}>
+        {goBack && (
+          <TouchableOpacity onPress={goBack} activeOpacity={0.7} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Ionicons name="arrow-back" size={22} color={C.ink} />
+          </TouchableOpacity>
+        )}
         <Text style={styles.headerTitle}>Shop</Text>
       </View>
 
@@ -125,6 +131,9 @@ function getStyles(isDark) {
       backgroundColor: C.bg,
     },
     header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
       paddingTop: TOP_INSET,
       paddingHorizontal: 24,
       paddingBottom: 16,

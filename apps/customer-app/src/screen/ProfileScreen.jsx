@@ -357,6 +357,14 @@ export default function ProfileScreen({ navigate, onScroll }) {
             subtitle: "Our story and studio network",
             onPress: () => navigate && navigate("About"),
           })}
+          {Platform.OS === "ios" &&
+            renderMenuRow({
+              icon: "bag-handle-outline",
+              iconColor: primary,
+              title: "HairX Shop",
+              subtitle: "Salon-grade essentials • Coming Soon",
+              onPress: () => navigate && navigate("Shop"),
+            })}
           {renderMenuRow({
             icon: "sparkles-outline",
             iconColor: goldColor,
