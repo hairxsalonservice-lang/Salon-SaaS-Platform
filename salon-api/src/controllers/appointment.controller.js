@@ -595,6 +595,7 @@ const getAppointments = async (req, res, next) => {
         .populate("customerId", "name phone email")
         .populate("staffId", "name")
         .populate("createdBy", "name")
+        .populate("statusHistory.changedBy", "name")
         .populate("serviceId", "name price durationMinutes category")
         .populate("services", "name price durationMinutes category")
         .populate("branchId", "name address contactPhone")
@@ -635,6 +636,7 @@ const getAppointment = async (req, res, next) => {
       .populate("customerId", "name phone email")
       .populate("staffId", "name")
       .populate("createdBy", "name")
+      .populate("statusHistory.changedBy", "name")
       .populate("serviceId", "name price durationMinutes category")
       .populate("services", "name price durationMinutes category")
       .populate("branchId", "name address contactPhone")
@@ -1013,6 +1015,11 @@ const updateAppointmentStatus = async (req, res, next) => {
     } catch (e) {
       console.log("In-app notification save error:", e.message);
     }
+
+    await appointment.populate([
+      { path: "createdBy", select: "name" },
+      { path: "statusHistory.changedBy", select: "name" },
+    ]);
 
     res.status(200).json({
       success: true,

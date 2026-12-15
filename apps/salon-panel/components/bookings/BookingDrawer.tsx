@@ -50,7 +50,21 @@ function getEmail(field: unknown, fallback = "—"): string {
 
 function getSourceLabel(source?: string): string | null {
   if (source === "WALK_IN") return "Walk-in";
-  if (source === "PHONE") return "Phone booking";
+  if (source === "PHONE") return "Phone";
+  return null;
+}
+
+function getAcceptedByName(a: any): string | null {
+  const history = Array.isArray(a?.statusHistory) ? a.statusHistory : [];
+  const confirmedEntry = [...history].reverse().find((h: any) => h?.status === "CONFIRMED");
+  const fromHistory =
+    confirmedEntry?.changedBy && typeof confirmedEntry.changedBy === "object"
+      ? confirmedEntry.changedBy.name
+      : null;
+  if (fromHistory) return fromHistory;
+  if ((a?.source === "WALK_IN" || a?.source === "PHONE") && a?.createdBy && typeof a.createdBy === "object") {
+    return a.createdBy.name || null;
+  }
   return null;
 }
 
@@ -90,6 +104,7 @@ export default function BookingDrawer({
     ? getPhone(a2.customerId, a2.customerSnapshot?.phone || "—")
     : a2.customerSnapshot?.phone || "—";
   const sourceLabel = getSourceLabel(a2.source);
+  const acceptedByName = getAcceptedByName(a2);
   const servicesList: any[] =
     Array.isArray(a2.services) && a2.services.length > 0
       ? a2.services
@@ -254,11 +269,18 @@ export default function BookingDrawer({
 
           {/* Client Information Card */}
           <div className="bg-white border border-slate-200/80 rounded-2xl p-4.5 shadow-2xs mb-4">
-            <div className="flex items-center">
-              <div className="w-8 h-8 rounded-full bg-[#eff6ff] text-[#2563eb] flex items-center justify-center font-bold shrink-0">
-                <User size={16} strokeWidth={2.5} />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center">
+                <div className="w-8 h-8 rounded-full bg-[#eff6ff] text-[#2563eb] flex items-center justify-center font-bold shrink-0">
+                  <User size={16} strokeWidth={2.5} />
+                </div>
+                <h3 className="text-sm font-black text-slate-900 ml-2.5">Client Information</h3>
               </div>
-              <h3 className="text-sm font-black text-slate-900 ml-2.5">Client Information</h3>
+              {sourceLabel && (
+                <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                  {sourceLabel}
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3.5 mt-3">
@@ -336,6 +358,14 @@ export default function BookingDrawer({
                 <p className="text-xs font-bold text-slate-900 mt-0.5">{priceStr}</p>
               </div>
             </div>
+            {acceptedByName && (
+              <div className="border-t border-slate-100 mt-3 pt-3 flex items-center justify-between text-xs">
+                <span className="text-[11px] font-medium text-slate-400">Accepted By</span>
+                <span className="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                  {acceptedByName}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Email Notification Banner — guests without an email have no banner */}

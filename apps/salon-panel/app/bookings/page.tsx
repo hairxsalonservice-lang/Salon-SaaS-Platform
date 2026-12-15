@@ -503,13 +503,31 @@ export default function BookingsPage() {
   async function handleUpdateStatus(id: string, status: AppointmentStatus, note?: string, paymentMethod?: string) {
     setUpdatingId(id);
     try {
-      await updateAppointmentStatus(id, { status, note, paymentMethod: paymentMethod as any });
+      const res = await updateAppointmentStatus(id, { status, note, paymentMethod: paymentMethod as any });
+      const updatedAppt = (res as any)?.data?.appointment;
       invalidateCache("bookings_");
       setAppointments((prev) =>
-        prev.map((a: any) => (a._id === id ? { ...a, status, paymentMethod: paymentMethod || a.paymentMethod, cancellation: note ? { reason: note } : a.cancellation } : a)),
+        prev.map((a: any) =>
+          a._id === id
+            ? {
+                ...a,
+                status,
+                paymentMethod: paymentMethod || a.paymentMethod,
+                cancellation: note ? { reason: note } : a.cancellation,
+                ...(updatedAppt?.statusHistory ? { statusHistory: updatedAppt.statusHistory } : {}),
+              }
+            : a
+        ),
       );
       setSelected((prev: any) =>
-        prev?._id === id ? { ...prev, status, paymentMethod: paymentMethod || prev?.paymentMethod } : prev,
+        prev?._id === id
+          ? {
+              ...prev,
+              status,
+              paymentMethod: paymentMethod || prev?.paymentMethod,
+              ...(updatedAppt?.statusHistory ? { statusHistory: updatedAppt.statusHistory } : {}),
+            }
+          : prev,
       );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to update status";
