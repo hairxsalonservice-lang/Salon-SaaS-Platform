@@ -356,18 +356,57 @@ const browseSalons = async (req, res, next) => {
     const hasCoords = Number.isFinite(userLat) && Number.isFinite(userLng)
     const { page, limit, skip } = parsePagination(req.query, 10, 100)
     const cacheCity = city ? city.split(',')[0].trim().toLowerCase() : null
-    const coordKey = hasCoords ? `${userLat.toFixed(3)},${userLng.toFixed(3)}` : 'none'
-    const cacheKey = `salons:list:${search || 'all'}:${cacheCity || 'all'}:${category || 'all'}:${coordKey}:${page}:${limit}`
+    const cacheKey = `salons:list:${search || 'all'}:${cacheCity || 'all'}:${category || 'all'}:${page}:${limit}`
+
+    const attachDistanceAndSort = (baseData) => {
+      const list = (baseData?.salons || []).map((s) => {
+        if (!hasCoords) return s
+        let minKm = Infinity
+        for (const b of s.branches || []) {
+          const coords = b?.address?.coordinates
+          const bLat = Number(coords?.lat ?? coords?.latitude)
+          const bLng = Number(coords?.lng ?? coords?.longitude)
+          if (Number.isFinite(bLat) && Number.isFinite(bLng)) {
+            const km = haversineKm(userLat, userLng, bLat, bLng)
+            if (km < minKm) minKm = km
+          }
+        }
+        return {
+          ...s,
+          distance: Number.isFinite(minKm) ? Math.round(minKm * 100) / 100 : null,
+        }
+      })
+
+      if (hasCoords) {
+        list.sort((a, b) => {
+          const ratingA = a.rating?.avgScore || 0
+          const ratingB = b.rating?.avgScore || 0
+          if (ratingB !== ratingA) return ratingB - ratingA
+          const reviewsA = a.totalReviews || 0
+          const reviewsB = b.totalReviews || 0
+          if (reviewsB !== reviewsA) return reviewsB - reviewsA
+          const distA = typeof a.distance === 'number' ? a.distance : Infinity
+          const distB = typeof b.distance === 'number' ? b.distance : Infinity
+          if (distA !== distB) return distA - distB
+          const priceA = typeof a.startingPrice === 'number' ? a.startingPrice : Infinity
+          const priceB = typeof b.startingPrice === 'number' ? b.startingPrice : Infinity
+          return priceA - priceB
+        })
+      }
+
+      return { ...baseData, salons: list }
+    }
 
     const cached = await getCache(cacheKey)
     if (cached) {
-      return res.status(200).json({ success: true, cached: true, data: cached })
+      return res.status(200).json({ success: true, cached: true, data: attachDistanceAndSort(cached) })
     }
 
     const filter = { isActive: true, deactivatedByAdmin: { $ne: true } }
 
     const trimmedSearch = search ? String(search).trim() : ''
     const isCodeSearch = Boolean(trimmedSearch && /^HX-[A-Z0-9-]+$/i.test(trimmedSearch))
+    const looksLikeCode = Boolean(trimmedSearch && (/^HX/i.test(trimmedSearch) || /\d/.test(trimmedSearch)))
     let searchRegex = null
 
     if (trimmedSearch) {
@@ -384,7 +423,7 @@ const browseSalons = async (req, res, next) => {
       ? Branch.find({ ...createCityQuery(effectiveCity), isActive: true }).select('salonId').lean()
       : Promise.resolve(null)
 
-    const codeMatchPromise = searchRegex
+    const codeMatchPromise = (searchRegex && looksLikeCode)
       ? Promise.all([
           Branch.find({
             isActive: true,
@@ -396,6 +435,18 @@ const browseSalons = async (req, res, next) => {
         ])
       : Promise.resolve([[], []])
 
+    const serviceSearchPromise = (searchRegex && !isCodeSearch)
+      ? Service.find({ name: searchRegex, isActive: true })
+          .select('branchId')
+          .lean()
+          .then(async (svcs) => {
+            const bIds = [...new Set(svcs.map((s) => s.branchId?.toString()).filter(Boolean))]
+            if (bIds.length === 0) return []
+            const bDocs = await Branch.find({ _id: { $in: bIds }, isActive: true }).select('salonId').lean()
+            return [...new Set(bDocs.map((b) => b.salonId.toString()))]
+          })
+      : Promise.resolve([])
+
     const categoryPromise = (category && category.toLowerCase() !== 'all')
       ? (async () => {
           const sanitizedCategory = category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -404,7 +455,7 @@ const browseSalons = async (req, res, next) => {
             isActive: true
           }).select('branchId').lean()
 
-          const branchIds = catServices.map((s) => s.branchId.toString())
+          const branchIds = [...new Set(catServices.map((s) => s.branchId.toString()))]
           if (branchIds.length === 0) return []
 
           const catBranches = await Branch.find({
@@ -416,17 +467,19 @@ const browseSalons = async (req, res, next) => {
         })()
       : Promise.resolve(null)
 
-    const [cityBranches, categorySalonIds, [codeBranches, codeOwners]] = await Promise.all([
+    const [cityBranches, categorySalonIds, [codeBranches, codeOwners], serviceMatchedSalonIds] = await Promise.all([
       cityPromise,
       categoryPromise,
-      codeMatchPromise
+      codeMatchPromise,
+      serviceSearchPromise
     ])
 
     if (searchRegex) {
       const codeSalonIds = [...new Set(codeBranches.map((b) => b.salonId.toString()))]
+      const combinedSalonIds = [...new Set([...codeSalonIds, ...serviceMatchedSalonIds])]
       const codeOwnerIds = codeOwners.map((u) => u._id)
       const orClauses = [{ name: searchRegex }]
-      if (codeSalonIds.length > 0) orClauses.push({ _id: { $in: codeSalonIds } })
+      if (combinedSalonIds.length > 0) orClauses.push({ _id: { $in: combinedSalonIds } })
       if (codeOwnerIds.length > 0) orClauses.push({ owner: { $in: codeOwnerIds } })
       filter.$or = orClauses
     }
@@ -435,7 +488,7 @@ const browseSalons = async (req, res, next) => {
       salonIdsInCity = cityBranches.map((b) => b.salonId.toString())
       if (salonIdsInCity.length === 0) {
         const emptyResult = { salons: [], total: 0, page: parseInt(page), totalPages: 0, hasMore: false }
-        await setCache(cacheKey, emptyResult, 300)
+        setCache(cacheKey, emptyResult, 300).catch(() => {})
         return res.status(200).json({
           success: true,
           cached: false,
@@ -453,7 +506,7 @@ const browseSalons = async (req, res, next) => {
 
       if (catSalonIds.length === 0) {
         const emptyResult = { salons: [], total: 0, page: parseInt(page), totalPages: 0, hasMore: false }
-        await setCache(cacheKey, emptyResult, 300)
+        setCache(cacheKey, emptyResult, 300).catch(() => {})
         return res.status(200).json({
           success: true,
           cached: false,
@@ -467,7 +520,7 @@ const browseSalons = async (req, res, next) => {
     if (filter._id) branchFilter.salonId = filter._id
     if (effectiveCity) Object.assign(branchFilter, createCityQuery(effectiveCity))
 
-    const [salons, total, branchCounts, branches] = await Promise.all([
+    const [salons, total, branches] = await Promise.all([
       Salon.find(filter)
         .populate('owner', 'name ownerCode')
         .select('publicId name description contactEmail contactPhone logo coverImage images rating')
@@ -475,34 +528,29 @@ const browseSalons = async (req, res, next) => {
         .limit(parseInt(limit))
         .lean(),
       Salon.countDocuments(filter),
-      Branch.aggregate([
-        { $match: branchFilter },
-        { $group: { _id: '$salonId', count: { $sum: 1 } } }
-      ]),
       Branch.find(branchFilter)
         .select('salonId name branchCode ownerCode address.city address.street address.coordinates')
         .lean()
     ])
 
     const salonIds = salons.map((s) => s._id)
-    const ratingMap = await getRatingsMapForSalons(salonIds)
-
     const branchIds = branches.map((branch) => branch._id)
-    const lowestServicePrices = branchIds.length
-      ? await Service.aggregate([
-          { $match: { branchId: { $in: branchIds }, isActive: true } },
-          { $group: { _id: '$branchId', minPrice: { $min: '$price' } } }
-        ])
-      : []
+
+    const [ratingMap, lowestServicePrices] = await Promise.all([
+      getRatingsMapForSalons(salonIds),
+      branchIds.length
+        ? Service.aggregate([
+            { $match: { branchId: { $in: branchIds }, isActive: true } },
+            { $group: { _id: '$branchId', minPrice: { $min: '$price' } } }
+          ])
+        : Promise.resolve([])
+    ])
 
     const branchCountMap = {}
-    branchCounts.forEach((b) => {
-      branchCountMap[b._id.toString()] = b.count
-    })
-
     const branchesBySalon = {}
     branches.forEach((b) => {
       const sid = b.salonId.toString()
+      branchCountMap[sid] = (branchCountMap[sid] || 0) + 1
       if (!branchesBySalon[sid]) branchesBySalon[sid] = []
       branchesBySalon[sid].push(b)
     })
@@ -523,23 +571,6 @@ const browseSalons = async (req, res, next) => {
       const ratingInfo = resolveSalonRating(s, ratingMap)
       const salonBranches = branchesBySalon[sid] || []
 
-      let distance = null
-      if (hasCoords) {
-        let minKm = Infinity
-        for (const b of salonBranches) {
-          const coords = b?.address?.coordinates
-          const bLat = Number(coords?.lat ?? coords?.latitude)
-          const bLng = Number(coords?.lng ?? coords?.longitude)
-          if (Number.isFinite(bLat) && Number.isFinite(bLng)) {
-            const km = haversineKm(userLat, userLng, bLat, bLng)
-            if (km < minKm) minKm = km
-          }
-        }
-        if (Number.isFinite(minKm)) {
-          distance = Math.round(minKm * 100) / 100
-        }
-      }
-
       return {
         ...s,
         rating: ratingInfo,
@@ -549,7 +580,6 @@ const browseSalons = async (req, res, next) => {
         branches: salonBranches,
         minServicePrice: startingPrice,
         startingPrice: startingPrice,
-        ...(hasCoords ? { distance } : {})
       }
     })
 
@@ -561,12 +591,6 @@ const browseSalons = async (req, res, next) => {
       const reviewsA = a.totalReviews || 0
       const reviewsB = b.totalReviews || 0
       if (reviewsB !== reviewsA) return reviewsB - reviewsA
-
-      if (hasCoords) {
-        const distA = typeof a.distance === 'number' ? a.distance : Infinity
-        const distB = typeof b.distance === 'number' ? b.distance : Infinity
-        if (distA !== distB) return distA - distB
-      }
 
       const priceA = typeof a.startingPrice === 'number' ? a.startingPrice : Infinity
       const priceB = typeof b.startingPrice === 'number' ? b.startingPrice : Infinity
@@ -583,12 +607,12 @@ const browseSalons = async (req, res, next) => {
       }
     }
 
-    await setCache(cacheKey, resultData, 300)
+    setCache(cacheKey, resultData, 300).catch(() => {})
 
     res.status(200).json({
       success: true,
       cached: false,
-      data: resultData
+      data: attachDistanceAndSort(resultData)
     })
   } catch (error) {
     next(error)

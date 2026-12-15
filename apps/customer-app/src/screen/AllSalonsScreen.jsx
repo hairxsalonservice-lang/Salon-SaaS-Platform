@@ -145,7 +145,7 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
 
   // Search debounce
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    const timer = setTimeout(() => setDebouncedSearch(search), 150);
     return () => clearTimeout(timer);
   }, [search]);
 
@@ -162,7 +162,7 @@ export default function AllSalonsScreen({ navigate, goBack, routeParams }) {
       if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
       if (effectiveCategory) params.category = effectiveCategory;
 
-      const res = await browseService.getSalons({ ...params, bypassCache: true });
+      const res = await browseService.getSalons({ ...params, bypassCache: silent });
       let list = [];
       if (Array.isArray(res?.data?.data?.salons)) list = res.data.data.salons;
       else if (Array.isArray(res?.data?.salons)) list = res.data.salons;

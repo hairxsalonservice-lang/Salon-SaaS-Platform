@@ -63,7 +63,7 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 350);
+    const timer = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 120);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
@@ -86,7 +86,16 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
 
   const fetchResults = useCallback(async (query, categoryFilter = null, isRefresh = false) => {
     const reqId = ++requestIdRef.current;
-    if (!isRefresh) setLoading(true);
+    const instantMatches = !isRefresh
+      ? browseService.filterCachedCitySalons(selectedCity, query, categoryFilter)
+      : null;
+
+    if (instantMatches && instantMatches.length > 0) {
+      setResults(instantMatches);
+      setLoading(false);
+    } else if (!isRefresh) {
+      setLoading(true);
+    }
     setSearched(true);
     setSearchError(null);
     try {
@@ -95,7 +104,7 @@ export default function ExploreScreen({ goBack, navigate, routeParams }) {
         ...(query ? { search: query } : {}),
         ...(categoryFilter ? { category: categoryFilter } : {}),
         limit: 50,
-        bypassCache: true,
+        ...(isRefresh ? { bypassCache: true } : {}),
       };
       if (Number.isFinite(locationDetails?.latitude) && Number.isFinite(locationDetails?.longitude)) {
         params.lat = locationDetails.latitude;
