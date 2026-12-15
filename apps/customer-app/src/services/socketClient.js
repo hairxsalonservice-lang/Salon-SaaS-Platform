@@ -6,13 +6,24 @@ import { API_BASE_URL, getAuthToken } from "./apiClient";
 const SOCKET_URL = API_BASE_URL.replace("/api/v1", "");
 
 let socket = null;
+let activeUserId = null;
+let activeToken = null;
 
 export const socketClient = {
   connect: (userId) => {
+    const currentToken = getAuthToken() || "";
+    if (socket && (activeUserId !== userId || activeToken !== currentToken)) {
+      socket.disconnect();
+      socket = null;
+    }
+
     if (socket && socket.connected) {
       if (userId) socket.emit("join_customer", userId);
       return socket;
     }
+
+    activeUserId = userId || null;
+    activeToken = currentToken;
 
     socket = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
@@ -20,7 +31,7 @@ export const socketClient = {
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
       auth: {
-        token: getAuthToken() || "",
+        token: currentToken,
       },
       extraHeaders: {
         "bypass-tunnel-reminder": "true",
@@ -60,5 +71,7 @@ export const socketClient = {
       socket.disconnect();
       socket = null;
     }
+    activeUserId = null;
+    activeToken = null;
   },
 };

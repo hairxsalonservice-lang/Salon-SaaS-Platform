@@ -346,7 +346,10 @@ export default function AppointmentDetailModal({
                     <TouchableOpacity
                       style={styles.actionBtnOutline}
                       onPress={() => {
-                        Linking.openURL(`tel:${String(salonPhone).replace(/\s+/g, "")}`).catch(() => {});
+                        const sanitized = String(salonPhone || "").replace(/[^0-9+]/g, "");
+                        if (sanitized.replace(/\D/g, "").length >= 7) {
+                          Linking.openURL(`tel:${sanitized}`).catch(() => {});
+                        }
                       }}
                       activeOpacity={0.8}
                     >

@@ -263,7 +263,7 @@ export default function MapScreen({ navigate, isActive = false }) {
     if (Platform.OS !== "web") return;
     const listener = (e) => {
       const iframe = typeof document !== "undefined" ? document.getElementById("leaflet-map-iframe") : null;
-      if (iframe?.contentWindow && e.source !== iframe.contentWindow) return;
+      if (!iframe?.contentWindow || e.source !== iframe.contentWindow) return;
       handleMapMessageRef.current(e);
     };
     window.addEventListener("message", listener);
@@ -550,6 +550,7 @@ export default function MapScreen({ navigate, isActive = false }) {
               id="leaflet-map-iframe"
               title="Salon Interactive Map"
               srcDoc={mapHtml}
+              sandbox="allow-scripts"
               style={{ width: "100%", height: "100%", border: "none" }}
             />
           ) : (

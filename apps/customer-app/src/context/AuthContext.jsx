@@ -1,9 +1,10 @@
 // src/context/AuthContext.jsx
 import React, { createContext, useState, useEffect, useContext, useCallback, useRef } from "react";
-import { setAuthToken, setRefreshTokenHandler, setUnauthorizedHandler } from "../services/apiClient";
+import { setAuthToken, setRefreshTokenHandler, setUnauthorizedHandler, clearClientCache } from "../services/apiClient";
 import { authService } from "../services/authService";
 import { storage } from "../services/storage";
 import { notificationService } from "../services/notificationService";
+import { socketClient } from "../services/socketClient";
 
 const AuthContext = createContext();
 
@@ -25,6 +26,8 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     await authService.logout().catch(() => {});
     await notificationService.unregisterPushToken();
+    socketClient.disconnect();
+    clearClientCache();
     setUser(null);
     setToken(null);
     setAuthToken(null);

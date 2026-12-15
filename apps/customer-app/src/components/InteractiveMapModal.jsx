@@ -120,8 +120,11 @@ export default function InteractiveMapModal({ visible, onClose, salons = [], onS
     return studioBranches;
   }, [studioBranches, selectedRadius]);
 
-  const handleOpenDirections = (lat, lng, name) => {
-    const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+  const handleOpenDirections = (lat, lng) => {
+    const nLat = Number(lat);
+    const nLng = Number(lng);
+    if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nLat},${nLng}`)}`;
     Linking.openURL(url).catch((err) => console.log("Failed to open maps:", err));
   };
 

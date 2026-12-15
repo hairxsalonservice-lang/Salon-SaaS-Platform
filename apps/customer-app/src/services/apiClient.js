@@ -34,7 +34,12 @@ const getBaseUrl = () => {
   // ── Production mode: use the deployed Railway API ──────────────────────────
   if (!useLocal) {
     const productionUrl = process.env.EXPO_PUBLIC_API_URL;
-    if (productionUrl) return productionUrl;
+    if (productionUrl) {
+      if (typeof __DEV__ !== "undefined" && !__DEV__ && productionUrl.startsWith("http://")) {
+        return productionUrl.replace(/^http:\/\//i, "https://");
+      }
+      return productionUrl;
+    }
   }
 
   return getLocalBaseUrl();
@@ -53,6 +58,9 @@ let unauthorizedHandler = null;
 let isRefreshing = false;
 
 export const setAuthToken = (token) => {
+  if (token !== userToken) {
+    clearClientCache();
+  }
   userToken = token;
 };
 

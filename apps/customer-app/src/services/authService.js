@@ -78,11 +78,21 @@ export const authService = {
   },
 
   uploadAvatar: async (uri) => {
+    if (!uri || typeof uri !== "string") {
+      throw new Error("Invalid image selected");
+    }
     const token = getAuthToken();
     const baseUrl = getActiveApiBaseUrl();
-    const filename = uri.split("/").pop() || "avatar.jpg";
-    const ext = filename.split(".").pop()?.toLowerCase() || "jpg";
-    const mimeType = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+    const isDataUri = uri.startsWith("data:");
+    const rawExt = isDataUri
+      ? uri.match(/^data:image\/([a-z0-9+]+);/i)?.[1]?.toLowerCase() || "jpeg"
+      : uri.split("?")[0].split("/").pop()?.split(".").pop()?.toLowerCase() || "jpg";
+    const allowedExt = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+    const mimeType = allowedExt[rawExt];
+    if (!mimeType) {
+      throw new Error("Only JPG, PNG, or WEBP images are supported");
+    }
+    const filename = isDataUri ? `avatar.${rawExt === "jpeg" ? "jpg" : rawExt}` : (uri.split("?")[0].split("/").pop() || "avatar.jpg");
 
     const formData = new FormData();
     formData.append("file", { uri, name: filename, type: mimeType });

@@ -14,6 +14,13 @@ function toSecureKey(key) {
 }
 
 const SECURE_STORE_MAX_BYTES = 2048;
+const SENSITIVE_KEYS = new Set([
+  "@salon_app_token",
+  "@salon_app_refresh_token",
+  "@salon_app_user",
+  "@cached_gps_loc",
+  "@salon_app_push_token",
+]);
 
 export const storage = {
   getItem: async (key) => {
@@ -43,8 +50,8 @@ export const storage = {
         }
       }
 
-      // 3. Try AsyncStorage (Standard persistent storage, handles arbitrary keys and sizes)
-      if (Platform.OS !== "web") {
+      // 3. Try AsyncStorage (only for non-sensitive keys; sensitive keys must never read plaintext fallback)
+      if (Platform.OS !== "web" && !SENSITIVE_KEYS.has(key)) {
         try {
           const asyncVal = await AsyncStorage.getItem(key);
           if (asyncVal !== null && asyncVal !== undefined && asyncVal !== "undefined" && asyncVal !== "null") {
@@ -84,19 +91,18 @@ export const storage = {
     }
 
     const secKey = toSecureKey(key);
-    const isSensitive =
-      key === "@salon_app_token" ||
-      key === "@salon_app_refresh_token" ||
-      key === "@salon_app_user";
+    const isSensitive = SENSITIVE_KEYS.has(key);
 
     // 2. For sensitive auth tokens & user PII on native, write exclusively to hardware-backed SecureStore (fail closed)
-    if (isSensitive && secKey && strVal.length < SECURE_STORE_MAX_BYTES) {
-      try {
-        await SecureStore.setItemAsync(secKey, strVal);
-        // Remove any legacy plaintext copy from AsyncStorage
-        AsyncStorage.removeItem(key).catch(() => {});
-      } catch (e) {
-        // Fail closed: do not fall back to plaintext AsyncStorage for sensitive data
+    if (isSensitive) {
+      if (secKey && strVal.length < SECURE_STORE_MAX_BYTES) {
+        try {
+          await SecureStore.setItemAsync(secKey, strVal);
+          // Remove any legacy plaintext copy from AsyncStorage
+          AsyncStorage.removeItem(key).catch(() => {});
+        } catch (e) {
+          // Fail closed: do not fall back to plaintext AsyncStorage for sensitive data
+        }
       }
       return;
     }

@@ -81,7 +81,6 @@ export default function GoogleSignInModal({ visible, onClose, onSuccess }) {
       setLoading(true);
       await GoogleSignin.hasPlayServices();
       const userInfo = await GoogleSignin.signIn();
-      console.log("[Google Native SignIn Response]", JSON.stringify(userInfo, null, 2));
 
       const idToken = userInfo.data?.idToken || userInfo.idToken;
 
@@ -90,9 +89,7 @@ export default function GoogleSignInModal({ visible, onClose, onSuccess }) {
         return;
       }
 
-      console.log("[Google Auth Success] Extract ID Token:", idToken.substring(0, 20) + "...");
       const res = await loginWithGoogle({ idToken });
-      console.log("[Google Auth Backend Res]", JSON.stringify(res));
 
       if (res.success) {
         onClose?.();

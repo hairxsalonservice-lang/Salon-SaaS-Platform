@@ -234,11 +234,12 @@ function SalonDetailScreen({ salon, initialSalonId, initialBranchId, goBack, nav
     "";
 
   const handleCallSalon = useCallback(() => {
-    if (!phoneNumber) {
-      setError("This salon hasn't added a phone number yet.");
+    const sanitized = String(phoneNumber || "").replace(/[^0-9+]/g, "");
+    if (sanitized.replace(/\D/g, "").length < 7) {
+      setError("This salon hasn't added a valid phone number yet.");
       return;
     }
-    Linking.openURL(`tel:${String(phoneNumber).replace(/\s+/g, "")}`).catch(() => {
+    Linking.openURL(`tel:${sanitized}`).catch(() => {
       setError("Couldn't start a call on this device.");
     });
   }, [phoneNumber]);

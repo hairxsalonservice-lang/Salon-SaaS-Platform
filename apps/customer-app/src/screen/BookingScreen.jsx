@@ -509,6 +509,14 @@ export default function BookingScreen({
 
   const formattedDate = new Date(selectedDate).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
+  const escapeHtml = (val) =>
+    String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
   const handleShareBooking = async () => {
     try {
       const htmlContent = `
@@ -538,24 +546,24 @@ export default function BookingScreen({
               <div class="row">
                 <div class="label">Service</div>
                 <div class="value">
-                  ${primarySvc.name || "Haircut & Styling"}
-                  <div class="value-sub">${totalDurationMinutes} mins • ${paiseToINR(finalTotal)}</div>
+                  ${escapeHtml(primarySvc.name || "Haircut & Styling")}
+                  <div class="value-sub">${escapeHtml(totalDurationMinutes)} mins • ${escapeHtml(paiseToINR(finalTotal))}</div>
                 </div>
               </div>
               <div class="row">
                 <div class="label">Date & Time</div>
-                <div class="value">${formattedDate} • ${selectedSlot?.startTime || '10:30 AM'}</div>
+                <div class="value">${escapeHtml(formattedDate)} • ${escapeHtml(selectedSlot?.startTime || "10:30 AM")}</div>
               </div>
               <div class="row">
                 <div class="label">Location</div>
                 <div class="value">
-                  ${branchName}
-                  <div class="value-sub">${branchAddress}</div>
+                  ${escapeHtml(branchName)}
+                  <div class="value-sub">${escapeHtml(branchAddress)}</div>
                 </div>
               </div>
               <div class="row">
                 <div class="label">Stylist</div>
-                <div class="value">${selectedStaff?.name || "Any Available"}</div>
+                <div class="value">${escapeHtml(selectedStaff?.name || "Any Available")}</div>
               </div>
             </div>
             <div class="footer">
