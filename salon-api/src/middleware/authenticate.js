@@ -3,6 +3,7 @@ const AppError = require('../utils/AppError')
 const { verifyAccessToken } = require('../utils/token')
 const logger = require('../utils/logger')
 const { setTenantContext } = require('../utils/tenantContext')
+const { getCachedAuthUser, setCachedAuthUser } = require('../utils/authCache')
 // ================================
 // authenticate middleware
 // ================================
@@ -47,14 +48,17 @@ const authenticate = async (req, res, next) => {
     }
 
     // --------------------------------
-    // Step 3 — check tokenVersion
+    // Step 3 — check tokenVersion & isActive (Redis cache first, DB fallback)
     // --------------------------------
-    // we only hit the DB here to verify the token hasn't been revoked
-    // this is the ONLY DB call in the auth chain
-    const user = await User.findById(decoded.userId)
-      .select('_id name email role salonId branchId tokenVersion isActive isEmailVerified')
-      .lean() // .lean() returns plain JS object instead of mongoose document
-    // faster for reads — we don't need mongoose methods here
+    let user = await getCachedAuthUser(decoded.userId)
+    if (!user) {
+      user = await User.findById(decoded.userId)
+        .select('_id name email role salonId branchId tokenVersion isActive isEmailVerified')
+        .lean() // .lean() returns plain JS object instead of mongoose document
+      if (user) {
+        await setCachedAuthUser(user)
+      }
+    }
 
     if (!user) {
       return next(new AppError('User no longer exists.', 401))

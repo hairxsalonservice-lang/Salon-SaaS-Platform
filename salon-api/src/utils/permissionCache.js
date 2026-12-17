@@ -1,8 +1,7 @@
 const Role = require("../models/role.model");
 const logger = require("./logger");
 
-const REDIS_ENABLED = process.env.REDIS_ENABLED === "true";
-const redis = REDIS_ENABLED ? require("../config/redis") : null;
+const redis = require("../config/redis");
 
 const CACHE_TTL = 60 * 60 * 24;
 const CACHE_PREFIX = "permissions:";
@@ -15,7 +14,7 @@ const CACHE_PREFIX = "permissions:";
 
 const getRolePermissions = async (roleName) => {
   try {
-    if (redis) {
+    if (redis?.isRedisEnabled) {
       const cacheKey = `${CACHE_PREFIX}${roleName}`;
       const cached = await redis.get(cacheKey);
       if (cached) return JSON.parse(cached);
@@ -29,7 +28,7 @@ const getRolePermissions = async (roleName) => {
       (p) => `${p.resource}:${p.action}`,
     );
 
-    if (redis) {
+    if (redis?.isRedisEnabled) {
       const cacheKey = `${CACHE_PREFIX}${roleName}`;
       await redis.setex(cacheKey, CACHE_TTL, JSON.stringify(permissionKeys));
     }
@@ -90,7 +89,7 @@ const getUserPermissions = async (roleName, userId) => {
 };
 
 const bustRoleCache = async (roleName) => {
-  if (!redis) return;
+  if (!redis?.isRedisEnabled) return;
   try {
     await redis.del(`${CACHE_PREFIX}${roleName}`);
     logger.info(`Cache busted for role: ${roleName}`);

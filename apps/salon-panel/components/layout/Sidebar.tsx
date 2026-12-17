@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   Fingerprint,
   Tag,
+  Building2,
   X,
 } from "lucide-react";
 import type { UserRole } from "@/lib/api";
@@ -48,6 +49,7 @@ const NAV_ITEMS: NavItem[] = [
   { page: "attendance",    label: "Attendance",     icon: Fingerprint,     group: "manage" },
   { page: "leaves",        label: "Leaves",         icon: CalendarOff,     group: "manage" },
   { page: "branches",      label: "Branches",       icon: GitBranch,       group: "manage" },
+  { page: "salon",         label: "Salon Details",  icon: Building2,       group: "manage" },
   { page: "gallery",       label: "Gallery",        icon: ImageIcon,       group: "manage" },
   { page: "offers",        label: "Offers",         icon: Tag,             group: "manage" },
   { page: "reports",       label: "Reports",        icon: BarChart3,       group: "manage" },

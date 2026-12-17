@@ -30,6 +30,7 @@ if (!isEnabled || !isConfigured) {
   )
   // No-op stub that satisfies the cache.service API without connecting.
   redis = {
+    isRedisEnabled: false,
     on: () => {},
     get: async () => null,
     set: async () => 'OK',
@@ -40,20 +41,28 @@ if (!isEnabled || !isConfigured) {
   const host = process.env.REDIS_HOST || process.env.REDISHOST || ''
   const isUpstash = host.includes('upstash.io') || (process.env.REDIS_URL || '').includes('upstash.io')
 
-  const redisConfig = process.env.REDIS_URL
-    ? process.env.REDIS_URL
-    : {
+  const redisOptions = {
+    maxRetriesPerRequest: 2,
+    connectTimeout: 3000,
+    commandTimeout: 2000,
+    retryStrategy: (times) => (times > 10 ? null : Math.min(times * 50, 2000)),
+  }
+
+  redis = process.env.REDIS_URL
+    ? new Redis(process.env.REDIS_URL, {
+        ...redisOptions,
+        ...(isUpstash && { tls: { rejectUnauthorized: false } }),
+      })
+    : new Redis({
         host: host || 'localhost',
         port: Number(process.env.REDIS_PORT || process.env.REDISPORT) || 6379,
         password:
           process.env.REDIS_PASSWORD || process.env.REDISPASSWORD || undefined,
         ...(isUpstash && { tls: { rejectUnauthorized: false } }),
-        maxRetriesPerRequest: 2,
-        retryStrategy: (times) => (times > 10 ? null : Math.min(times * 50, 2000)),
-      }
+        ...redisOptions,
+      })
 
-  redis = new Redis(redisConfig)
-
+  redis.isRedisEnabled = true
   redis.on('connect', () => logger.info('Redis connected'))
   redis.on('end', () =>
     logger.warn('Redis connection closed — continuing without cache'),

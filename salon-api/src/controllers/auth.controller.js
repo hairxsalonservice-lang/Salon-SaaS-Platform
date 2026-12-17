@@ -20,6 +20,7 @@ function getAppleSigningKey(header, callback) {
 const User = require("../models/user.model");
 const Role = require("../models/role.model");
 const AppError = require("../utils/AppError");
+const { invalidateAuthUserCache } = require("../utils/authCache");
 const OwnerRegistrationRequest = require("../models/ownerRegistrationRequest.model");
 const {
   generateAccessToken,
@@ -241,6 +242,10 @@ const login = async (req, res, next) => {
       .populate("role", "name");
 
     if (!user) {
+      await bcrypt.compare(
+        String(password || ""),
+        "$2a$10$CwTycUXWue0Thq9StjUM0uJ8lR8K4q8M8h3T7N5lM5xV2t9N9N9N9"
+      );
       return next(new AppError("Invalid email or password", 401));
     }
 
@@ -387,6 +392,7 @@ const logout = async (req, res, next) => {
       refreshToken: null,
       $inc: { tokenVersion: 1 },
     });
+    await invalidateAuthUserCache(req.user.userId);
 
     res.status(200).json({
       success: true,
@@ -922,8 +928,10 @@ const resetPassword = async (req, res, next) => {
     user.resetPasswordOtp = null;
     user.resetPasswordExpires = null;
     user.resetPasswordAttempts = 0;
+    user.refreshToken = null;
     user.tokenVersion += 1;
     await user.save();
+    await invalidateAuthUserCache(user._id);
 
     res.status(200).json({
       success: true,
@@ -960,8 +968,10 @@ const changePassword = async (req, res, next) => {
     }
 
     user.password = newPassword;
+    user.refreshToken = null;
     user.tokenVersion += 1;
     await user.save();
+    await invalidateAuthUserCache(user._id);
 
     res.status(200).json({
       success: true,
@@ -992,6 +1002,7 @@ const deleteAccount = async (req, res, next) => {
     user.refreshToken = null;
     user.tokenVersion += 1;
     await user.save();
+    await invalidateAuthUserCache(user._id);
 
     res.status(200).json({
       success: true,

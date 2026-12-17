@@ -11,6 +11,7 @@ export type AppPage =
   | "notifications"
   | "branches"
   | "branch"
+  | "salon"
   | "staff"
   | "leaves"
   | "gallery"
@@ -29,6 +30,7 @@ export const PAGE_ACCESS: Record<AppPage, UserRole[]> = {
   notifications: ["owner", "manager", "staff"],
   branches:      ["owner", "manager"],
   branch:        ["owner", "manager"],
+  salon:         ["owner", "manager"],
   staff:         ["owner", "manager"],
   leaves:        ["owner", "manager", "staff"],
   gallery:       ["owner", "manager"],

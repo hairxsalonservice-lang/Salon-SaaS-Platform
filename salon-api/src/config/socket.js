@@ -1,15 +1,41 @@
 // src/config/socket.js
 const { Server } = require("socket.io");
+const { createAdapter } = require("@socket.io/redis-adapter");
 const logger = require("../utils/logger");
 const { verifyAccessToken } = require("../utils/token");
 const { isAllowedOrigin } = require("./cors");
+const redis = require("./redis");
 const User = require("../models/user.model");
 const Branch = require("../models/branch.model");
 
 let io = null;
+const MAX_SOCKETS_PER_USER = 10;
+const MAX_HANDSHAKES_PER_MIN = 30;
+const userSocketCounts = new Map();
+const handshakeWindows = new Map();
+
+function checkHandshakeRate(ip) {
+  const now = Date.now();
+  const entry = handshakeWindows.get(ip);
+  if (!entry || now - entry.windowStart > 60000) {
+    handshakeWindows.set(ip, { windowStart: now, count: 1 });
+    if (handshakeWindows.size > 5000) {
+      for (const [k, v] of handshakeWindows) {
+        if (now - v.windowStart > 60000) handshakeWindows.delete(k);
+      }
+    }
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= MAX_HANDSHAKES_PER_MIN;
+}
 
 function initSocket(server) {
   io = new Server(server, {
+    maxHttpBufferSize: 16 * 1024,
+    pingInterval: 25000,
+    pingTimeout: 20000,
+    connectTimeout: 10000,
     cors: {
       origin: (origin, callback) => {
         if (isAllowedOrigin(origin)) return callback(null, true);
@@ -21,6 +47,19 @@ function initSocket(server) {
     },
   });
 
+  if (redis?.isRedisEnabled && typeof redis.duplicate === "function") {
+    try {
+      const pubClient = redis.duplicate();
+      const subClient = redis.duplicate();
+      pubClient.on("error", (err) => logger.warn(`Socket.IO Redis pub error: ${err.message}`));
+      subClient.on("error", (err) => logger.warn(`Socket.IO Redis sub error: ${err.message}`));
+      io.adapter(createAdapter(pubClient, subClient));
+      logger.info("Socket.IO Redis adapter enabled for multi-instance sync");
+    } catch (err) {
+      logger.warn(`Socket.IO Redis adapter setup skipped: ${err.message}`);
+    }
+  }
+
   // ================================
   // Handshake authentication — every connection must carry a valid
   // access token (sent as { auth: { token } } from the client).
@@ -31,6 +70,17 @@ function initSocket(server) {
   // ================================
   io.use(async (socket, next) => {
     try {
+      const forwardedFor = socket.handshake.headers?.["x-forwarded-for"];
+      const forwardedParts =
+        typeof forwardedFor === "string"
+          ? forwardedFor.split(",").map((s) => s.trim()).filter(Boolean)
+          : [];
+      // Match `trust proxy = 1`: take the rightmost hop appended by our reverse proxy
+      const forwardedIp = forwardedParts.length > 0 ? forwardedParts[forwardedParts.length - 1] : "";
+      const clientIp = forwardedIp || socket.handshake.address || "unknown";
+      if (!checkHandshakeRate(clientIp)) {
+        return next(new Error("Too many socket connection attempts"));
+      }
       const token = socket.handshake.auth?.token;
       if (!token) {
         return next(new Error("Authentication required"));
@@ -53,7 +103,13 @@ function initSocket(server) {
         return next(new Error("Session expired"));
       }
 
-      socket.data.userId = String(user._id);
+      const uid = String(user._id);
+      const currentCount = userSocketCounts.get(uid) || 0;
+      if (currentCount >= MAX_SOCKETS_PER_USER) {
+        return next(new Error("Too many active socket connections"));
+      }
+
+      socket.data.userId = uid;
       socket.data.role = user.role?.name || "customer";
       socket.data.salonId = user.salonId ? String(user.salonId) : null;
       socket.data.branchId = user.branchId ? String(user.branchId) : null;
@@ -67,6 +123,20 @@ function initSocket(server) {
 
   io.on("connection", (socket) => {
     const { userId, role, salonId, branchId } = socket.data;
+    userSocketCounts.set(userId, (userSocketCounts.get(userId) || 0) + 1);
+
+    let eventWindowStart = Date.now();
+    let eventCount = 0;
+    const allowSocketEvent = () => {
+      const now = Date.now();
+      if (now - eventWindowStart > 10000) {
+        eventWindowStart = now;
+        eventCount = 1;
+        return true;
+      }
+      eventCount += 1;
+      return eventCount <= 20;
+    };
 
     // ================================
     // Room joins — strictly validated so users can only join rooms
@@ -75,6 +145,7 @@ function initSocket(server) {
 
     // personal customer room — only the token owner
     socket.on("join_customer", (targetUserId, ack) => {
+      if (!allowSocketEvent()) return ack?.({ joined: false });
       if (String(targetUserId) === String(userId)) {
         socket.join(`customer_${userId}`);
         ack?.({ joined: true });
@@ -86,6 +157,10 @@ function initSocket(server) {
 
     // personal user room (salon panel) — only the token owner
     socket.on("join_user", (targetUserId, ack) => {
+      if (!allowSocketEvent()) {
+        ack?.({ joined: false });
+        return;
+      }
       if (String(targetUserId) === String(userId)) {
         socket.join(`user_${userId}`);
         ack?.({ joined: true });
@@ -99,7 +174,7 @@ function initSocket(server) {
     // assigned to. Owners may join any active branch inside their salon.
     socket.on("join_branch", async (branchToJoin, ack) => {
       try {
-        if (!branchToJoin) {
+        if (!allowSocketEvent() || !branchToJoin) {
           ack?.({ joined: false });
           return;
         }
@@ -138,6 +213,10 @@ function initSocket(server) {
     // salon room — contains appointments from every branch, so only the salon
     // owner (who is authorized for the whole salon) may join it.
     socket.on("join_salon", (salonToJoin, ack) => {
+      if (!allowSocketEvent()) {
+        ack?.({ joined: false });
+        return;
+      }
       if (
         role === "owner" &&
         salonId &&
@@ -151,7 +230,11 @@ function initSocket(server) {
       }
     });
 
-    socket.on("disconnect", () => {});
+    socket.on("disconnect", () => {
+      const nextCount = (userSocketCounts.get(userId) || 1) - 1;
+      if (nextCount <= 0) userSocketCounts.delete(userId);
+      else userSocketCounts.set(userId, nextCount);
+    });
   });
 
   return io;

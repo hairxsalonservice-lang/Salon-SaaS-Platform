@@ -1,8 +1,7 @@
 const AppError = require('../utils/AppError')
 const logger = require('../utils/logger')
 
-const REDIS_ENABLED = process.env.REDIS_ENABLED === 'true'
-const redis = REDIS_ENABLED ? require('../config/redis') : null
+const redis = require('../config/redis')
 
 // ================================
 // idempotency middleware
@@ -30,7 +29,7 @@ const IDEMPOTENCY_PREFIX = 'idem:'
 const idempotency = async (req, res, next) => {
   // if Redis is not enabled — skip idempotency check
   // log a warning so developer knows
-  if (!redis) {
+  if (!redis?.isRedisEnabled) {
     logger.warn('Idempotency check skipped — Redis not enabled')
     return next()
   }

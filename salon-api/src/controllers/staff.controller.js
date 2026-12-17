@@ -6,6 +6,7 @@ const Permission = require("../models/permission.model");
 const AppError = require("../utils/AppError");
 const bcrypt = require("bcryptjs");
 const logger = require("../utils/logger");
+const { invalidateAuthUserCache } = require("../utils/authCache");
 // ================================
 // POST /api/v1/branches/:branchId/staff
 // owner or manager
@@ -303,6 +304,7 @@ const updateStaff = async (req, res, next) => {
     }
 
     await user.save();
+    await invalidateAuthUserCache(user._id);
 
     res.status(200).json({
       success: true,
@@ -348,6 +350,7 @@ const deleteStaff = async (req, res, next) => {
     user.isActive = false;
     user.tokenVersion += 1;
     await user.save();
+    await invalidateAuthUserCache(user._id);
 
     res.status(200).json({
       success: true,

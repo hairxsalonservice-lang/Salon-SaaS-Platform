@@ -5,6 +5,8 @@ const Appointment = require('../models/appointment.model')
 const Role = require('../models/role.model')
 const OwnerRegistrationRequest = require('../models/ownerRegistrationRequest.model')
 const AppError = require('../utils/AppError')
+const { invalidateAuthUserCache } = require('../utils/authCache')
+const parsePagination = require('../utils/pagination')
 const bcrypt = require('bcryptjs')
 
 function escapeRegex(str) {
@@ -87,9 +89,7 @@ const getPlatformStats = async (req, res, next) => {
 // ================================
 const getAllSalons = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1
-    const limit = parseInt(req.query.limit, 10) || 10
-    const skip = (page - 1) * limit
+    const { page, limit, skip } = parsePagination(req.query, 10, 100)
 
     const query = {}
 
@@ -101,14 +101,14 @@ const getAllSalons = async (req, res, next) => {
     }
 
     let matchingOwnerIds = []
-    if (req.query.search) {
-      const s = escapeRegex(req.query.search.trim())
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const s = escapeRegex(req.query.search.trim().slice(0, 100))
       const matchingOwners = await User.find({
         $or: [
           { name: { $regex: s, $options: 'i' } },
           { email: { $regex: s, $options: 'i' } }
         ]
-      }).select('_id').lean()
+      }).select('_id').limit(200).lean()
       matchingOwnerIds = matchingOwners.map((o) => o._id)
 
       query.$or = [
@@ -343,9 +343,7 @@ const getAllOwners = async (req, res, next) => {
     const ownerRole = await Role.findOne({ name: 'owner' })
     if (!ownerRole) return next(new AppError('Owner role not found', 500))
 
-    const page = parseInt(req.query.page, 10) || 1
-    const limit = parseInt(req.query.limit, 10) || 10
-    const skip = (page - 1) * limit
+    const { page, limit, skip } = parsePagination(req.query, 10, 100)
 
     const query = { role: ownerRole._id }
 
@@ -355,11 +353,11 @@ const getAllOwners = async (req, res, next) => {
       query.isActive = false
     }
 
-    if (req.query.search) {
-      const s = escapeRegex(req.query.search.trim())
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const s = escapeRegex(req.query.search.trim().slice(0, 100))
       const matchingSalons = await Salon.find({
         name: { $regex: s, $options: 'i' }
-      }).select('_id').lean()
+      }).select('_id').limit(200).lean()
       const matchingSalonIds = matchingSalons.map((sal) => sal._id)
 
       query.$or = [
@@ -523,6 +521,7 @@ const deactivateOwner = async (req, res, next) => {
 
     owner.isActive = false
     await owner.save()
+    await invalidateAuthUserCache(owner._id)
 
     const salonsToUpdate = []
     if (owner.salonId) salonsToUpdate.push(owner.salonId)
@@ -556,9 +555,7 @@ const deactivateOwner = async (req, res, next) => {
 // ================================
 const getAllCustomers = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1
-    const limit = parseInt(req.query.limit, 10) || 10
-    const skip = (page - 1) * limit
+    const { page, limit, skip } = parsePagination(req.query, 10, 100)
 
     const customerRole = await Role.findOne({ name: 'customer' })
     if (!customerRole) {
@@ -570,8 +567,8 @@ const getAllCustomers = async (req, res, next) => {
 
     const query = { role: customerRole._id }
 
-    if (req.query.search) {
-      const s = escapeRegex(req.query.search.trim())
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const s = escapeRegex(req.query.search.trim().slice(0, 100))
       query.$or = [
         { name: { $regex: s, $options: 'i' } },
         { email: { $regex: s, $options: 'i' } },
@@ -702,7 +699,7 @@ const getSalonStaff = async (req, res, next) => {
 // ================================
 const getActivity = async (req, res, next) => {
   try {
-    const limit = parseInt(req.query.limit) || 30
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100)
 
     // Recent appointments (as activity)
     const recentAppointments = await Appointment.find({})
@@ -852,7 +849,9 @@ const updateBranch = async (req, res, next) => {
 // ================================
 const listOwnerRequests = async (req, res, next) => {
   try {
-    const status = (req.query.status || 'ALL').toUpperCase()
+    const status = typeof req.query.status === 'string' && req.query.status.trim()
+      ? req.query.status.trim().toUpperCase()
+      : 'ALL'
     const filter = status === 'ALL' ? {} : { status }
 
     const requests = await OwnerRegistrationRequest.find(filter)
@@ -1146,14 +1145,13 @@ const deleteAdmin = async (req, res, next) => {
 // ================================
 const getAllBookings = async (req, res, next) => {
   try {
-    const { status, page = 1, limit = 50 } = req.query
+    const { status } = req.query
+    const { page, limit, skip } = parsePagination(req.query, 50, 100)
     const query = {}
 
-    if (status && status !== 'ALL') {
-      query.status = status.toUpperCase()
+    if (typeof status === 'string' && status && status !== 'ALL') {
+      query.status = status.trim().toUpperCase()
     }
-
-    const skip = (Number(page) - 1) * Number(limit)
 
     const [appointments, total] = await Promise.all([
       Appointment.find(query)
@@ -1164,7 +1162,7 @@ const getAllBookings = async (req, res, next) => {
         .populate('services.serviceId', 'name price durationMinutes')
         .sort({ date: -1, startTime: -1 })
         .skip(skip)
-        .limit(Number(limit))
+        .limit(limit)
         .lean(),
       Appointment.countDocuments(query),
     ])
