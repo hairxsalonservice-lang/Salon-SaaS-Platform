@@ -6,31 +6,51 @@ services:
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - REDIS_ENABLED=true
       - MONGO_URI=${MONGO_URI}
       - PORT=3001
       - NODE_ENV=production
       - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET}
       - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: 1.0
 
   api-2:
     build: ./salon-api
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - REDIS_ENABLED=true
       - MONGO_URI=${MONGO_URI}
       - PORT=3001
       - NODE_ENV=production
       - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET}
       - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
     ports:
-      - "3002:3001"
+      - "127.0.0.1:3002:3001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: 1.0
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 256m
+    cpus: 0.5
 
   nginx:
     image: nginx:alpine
@@ -41,3 +61,5 @@ services:
     depends_on:
       - api-1
       - api-2
+    mem_limit: 256m
+    cpus: 0.5

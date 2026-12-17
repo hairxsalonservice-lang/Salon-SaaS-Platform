@@ -150,9 +150,11 @@ apiClient.interceptors.response.use(
       const refreshToken = tokenStorage.getRefreshToken();
       if (!refreshToken) throw new Error("No refresh token");
 
-      const { data } = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-        refreshToken,
-      });
+      const { data } = await axios.post(
+        `${API_BASE_URL}/auth/refresh`,
+        { refreshToken },
+        { timeout: 15000 },
+      );
 
       const newAccess = data.data.accessToken;
       const newRefresh = data.data.refreshToken || refreshToken;

@@ -36,30 +36,72 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (token: string) => void;
+  reject: (err: unknown) => void;
+}> = [];
+
+const processQueue = (error: unknown, token: string | null = null) => {
+  failedQueue.forEach((p) => {
+    if (error) p.reject(error);
+    else if (token) p.resolve(token);
+  });
+  failedQueue = [];
+};
+
 apiClient.interceptors.response.use(
   (res) => res,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const isAuthRoute =
+      typeof originalRequest?.url === "string" &&
+      (originalRequest.url.includes("/auth/login") ||
+        originalRequest.url.includes("/auth/refresh"));
+    if (error.response?.status === 401 && !originalRequest?._retry && !isAuthRoute) {
+      if (isRefreshing) {
+        return new Promise<string>((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        }).then((token) => {
+          if (originalRequest.headers) {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+          }
+          return apiClient(originalRequest);
+        });
+      }
+
       originalRequest._retry = true;
+      isRefreshing = true;
+
       const refreshToken = tokenStorage.getRefreshToken();
       if (refreshToken) {
         try {
-          const { data } = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-            refreshToken,
-          });
+          const { data } = await axios.post(
+            `${API_BASE_URL}/auth/refresh`,
+            { refreshToken },
+            { timeout: 15000 },
+          );
           const newAccess = data.data?.accessToken;
           const newRefresh = data.data?.refreshToken || refreshToken;
           if (newAccess) {
             tokenStorage.setTokens(newAccess, newRefresh);
-            originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+            processQueue(null, newAccess);
+            if (originalRequest.headers) {
+              originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+            }
             return apiClient(originalRequest);
           }
-        } catch {
+          throw new Error("Missing accessToken in refresh response");
+        } catch (refreshError) {
+          processQueue(refreshError, null);
           tokenStorage.clearTokens();
           if (typeof window !== "undefined") window.location.href = "/login";
+        } finally {
+          isRefreshing = false;
         }
       } else {
+        isRefreshing = false;
+        processQueue(error, null);
         tokenStorage.clearTokens();
         if (typeof window !== "undefined") window.location.href = "/login";
       }
