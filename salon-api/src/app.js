@@ -104,16 +104,8 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
-// rate limiting — max 500 requests per 15 minutes per IP (10000 in dev)
-const limiter = rateLimit({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
-  max: parseInt(process.env.RATE_LIMIT_MAX) || (process.env.NODE_ENV === "development" || !process.env.NODE_ENV ? 10000 : 500),
-  message: {
-    success: false,
-    message: "Too many requests, please try again later.",
-  },
-});
-app.use("/api", limiter);
+const { globalApiLimiter, healthLimiter } = require("./middleware/rateLimiter.middleware");
+app.use("/api", globalApiLimiter);
 
 // ================================
 // Body Parsing Middleware
@@ -122,9 +114,15 @@ app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 // Strip MongoDB operator keys ($...) and dotted keys from request inputs
-const sanitizeMongoInput = (value) => {
+const MAX_SANITIZE_DEPTH = 20;
+const sanitizeMongoInput = (value, depth = 0) => {
+  if (depth > MAX_SANITIZE_DEPTH) {
+    return value;
+  }
   if (Array.isArray(value)) {
-    value.forEach(sanitizeMongoInput);
+    for (let i = 0; i < value.length; i += 1) {
+      sanitizeMongoInput(value[i], depth + 1);
+    }
     return value;
   }
   if (value && typeof value === "object") {
@@ -132,7 +130,7 @@ const sanitizeMongoInput = (value) => {
       if (key.startsWith("$") || key.includes(".")) {
         delete value[key];
       } else {
-        sanitizeMongoInput(value[key]);
+        sanitizeMongoInput(value[key], depth + 1);
       }
     }
   }
@@ -160,7 +158,7 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 // Prometheus scrapeable metrics endpoint
-app.get("/metrics", metricsHandler);
+app.get("/metrics", healthLimiter, metricsHandler);
 
 // ================================
 // OpenAPI Swagger UI Documentation
@@ -171,7 +169,7 @@ setupSwagger(app);
 // ================================
 // Health Check & Diagnostics Route
 // ================================
-app.get("/health", async (req, res) => {
+app.get("/health", healthLimiter, async (req, res) => {
   const redisClient = require("./config/redis");
   let redisStatus = "OFFLINE (Fallback Active)";
   let totalKeys = 0;
@@ -347,7 +345,9 @@ app.use((err, req, res, next) => {
 
   res.status(statusCode).json({
     success: false,
-    message: err.message || "Internal server error",
+    message: statusCode >= 500 && process.env.NODE_ENV === "production"
+      ? "Internal server error"
+      : (err.message || "Internal server error"),
     conflictAppointment: err.conflictAppointment || null,
     ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
   });
@@ -361,9 +361,12 @@ const { initSocket } = require("./config/socket");
 
 const PORT = process.env.PORT || 6969;
 const server = http.createServer(app);
+server.requestTimeout = 30000;
+server.headersTimeout = 15000;
+server.keepAliveTimeout = 65000;
 
 // Initialize Socket.IO
-initSocket(server);
+const io = initSocket(server);
 
 if (process.env.NODE_ENV !== "test") {
   server.listen(PORT, "0.0.0.0", () => {
@@ -373,16 +376,36 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 // Graceful shutdown process listeners
+let isShuttingDown = false;
 const gracefulShutdown = (signal) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
   console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
+  const forceTimer = setTimeout(() => {
+    console.error("Forced shutdown after timeout.");
+    process.exit(1);
+  }, 10000);
+  if (typeof forceTimer.unref === "function") forceTimer.unref();
+
+  if (io && typeof io.close === "function") {
+    io.close();
+  }
+  if (typeof server.closeIdleConnections === "function") {
+    server.closeIdleConnections();
+  }
   server.close(async () => {
     console.log("🌐 Express server closed.");
     try {
+      const redisClient = require("./config/redis");
+      if (redisClient && typeof redisClient.quit === "function") {
+        await redisClient.quit().catch(() => {});
+      }
       await mongoose.connection.close();
       console.log("📦 MongoDB connection closed.");
     } catch (e) {
       console.error("Error closing MongoDB connection:", e);
     }
+    clearTimeout(forceTimer);
     process.exit(0);
   });
 };

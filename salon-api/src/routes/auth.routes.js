@@ -28,12 +28,12 @@ const {
   appleLoginValidator
 } = require('../validators/auth.validator')
 
-const { authLimiter } = require('../middleware/rateLimiter.middleware')
+const { authLimiter, emailAuthLimiter } = require('../middleware/rateLimiter.middleware')
 
 // public routes — no token needed
 router.post('/register', authLimiter, registerValidator, validate, register)
 router.post('/register-owner', authLimiter, ownerRegisterValidator, validate, registerOwner)
-router.post('/login', authLimiter, loginValidator, validate, login)
+router.post('/login', authLimiter, emailAuthLimiter, loginValidator, validate, login)
 router.post('/google', authLimiter, googleLogin)
 router.post('/apple', authLimiter, appleLoginValidator, validate, appleLogin)
 router.post('/refresh', authLimiter, refreshValidator, validate, refresh)
@@ -44,11 +44,11 @@ const resetPasswordValidator = [
   body('newPassword').isString().notEmpty().withMessage('New password is required'),
 ]
 
-router.post('/forgot-password', authLimiter, forgotPassword)
-router.post('/reset-password', authLimiter, resetPasswordValidator, validate, resetPassword)
-router.get('/verify-email', verifyEmail)
-router.get('/verify-email-landing', verifyEmailLanding)
-router.post('/resend-verification', authLimiter, resendVerification)
+router.post('/forgot-password', authLimiter, emailAuthLimiter, forgotPassword)
+router.post('/reset-password', authLimiter, emailAuthLimiter, resetPasswordValidator, validate, resetPassword)
+router.get('/verify-email', authLimiter, verifyEmail)
+router.get('/verify-email-landing', authLimiter, verifyEmailLanding)
+router.post('/resend-verification', authLimiter, emailAuthLimiter, resendVerification)
 
 // protected routes — token required
 router.post('/logout', authenticate, logout)

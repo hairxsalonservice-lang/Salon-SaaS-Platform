@@ -8,7 +8,7 @@ const metricsMiddleware = (req, res, next) => {
   const end = httpRequestDurationMicroseconds.startTimer();
 
   res.on("finish", () => {
-    const route = req.route ? req.route.path : req.path || "unknown";
+    const route = req.route ? req.route.path : "unmatched";
     const statusCode = res.statusCode ? String(res.statusCode) : "500";
 
     const labels = {
