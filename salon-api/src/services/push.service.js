@@ -22,6 +22,7 @@ const isExpoPushToken = (token) =>
 async function sendExpoPush(message) {
   const res = await fetch(EXPO_PUSH_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
     headers: {
       "Content-Type": "application/json",
     },
@@ -68,23 +69,27 @@ const sendPushToUser = async ({
       badge: 1,
     }));
 
-    const res = await fetch(EXPO_PUSH_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(messages),
-    });
-
-    if (!res.ok) return;
-
-    const json = await res.json();
     const invalidTokens = [];
-    (json?.data || []).forEach((receipt, idx) => {
-      if (receipt?.status === "error") {
-        if (/invalid|DeviceNotRegistered|MessageTooBig/i.test(receipt.details?.error || "")) {
-          invalidTokens.push(messages[idx]?.to);
+    for (let i = 0; i < messages.length; i += 100) {
+      const batch = messages.slice(i, i + 100);
+      const res = await fetch(EXPO_PUSH_URL, {
+        method: "POST",
+        signal: AbortSignal.timeout(8000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(batch),
+      });
+
+      if (!res.ok) continue;
+
+      const json = await res.json();
+      (json?.data || []).forEach((receipt, idx) => {
+        if (receipt?.status === "error") {
+          if (/invalid|DeviceNotRegistered|MessageTooBig/i.test(receipt.details?.error || "")) {
+            invalidTokens.push(batch[idx]?.to);
+          }
         }
-      }
-    });
+      });
+    }
 
     if (invalidTokens.length) {
       await User.updateOne(
@@ -105,9 +110,10 @@ const sendPushToUser = async ({
 const registerPushToken = async ({ userId, token }) => {
   if (!isExpoPushToken(token)) return false;
 
+  await User.findByIdAndUpdate(userId, { $pull: { pushTokens: token } });
   const user = await User.findByIdAndUpdate(
     userId,
-    { $addToSet: { pushTokens: token } },
+    { $push: { pushTokens: { $each: [token], $slice: -10 } } },
     { new: true, select: "pushTokens" },
   ).lean();
 

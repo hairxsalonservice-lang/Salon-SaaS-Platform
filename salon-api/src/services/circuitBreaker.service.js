@@ -27,11 +27,15 @@ const getOrCreateBreaker = (actionFn, options = {}) => {
 
   const breaker = new CircuitBreaker(actionFn, {
     ...defaultOptions,
+    errorFilter: (err) => Boolean(err?.isOperational && err?.statusCode && err.statusCode < 500),
     ...options,
     name,
   });
 
   breaker.fallback((err) => {
+    if (err?.isOperational && err?.statusCode && err.statusCode < 500) {
+      throw err;
+    }
     logger.warn(`[CIRCUIT BREAKER FALLBACK] '${name}' open/failed: ${err.message}`);
     const serviceErr = new AppError(
       "Database service is temporarily struggling or unavailable. Please retry shortly.",
@@ -63,8 +67,8 @@ const getOrCreateBreaker = (actionFn, options = {}) => {
  * @param {String} name Identifier for the circuit breaker
  */
 const executeDbOperation = async (fn, name = "db-query") => {
-  const breaker = getOrCreateBreaker(fn, { name });
-  return breaker.fire();
+  const breaker = getOrCreateBreaker((execFn) => execFn(), { name });
+  return breaker.fire(fn);
 };
 
 module.exports = {

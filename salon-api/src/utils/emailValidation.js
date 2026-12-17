@@ -20,7 +20,15 @@ async function hasMxRecord(email) {
   try {
     const domain = getDomain(email)
     if (!domain) return false
-    const records = await dns.resolveMx(domain)
+    let timeoutId
+    const records = await Promise.race([
+      dns.resolveMx(domain),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('DNS MX lookup timeout')), 2500)
+      }),
+    ]).finally(() => {
+      if (timeoutId) clearTimeout(timeoutId)
+    })
     return records && records.length > 0
   } catch (err) {
     // If DNS query fails (e.g. offline dev environment), log and return true to prevent blocking local dev

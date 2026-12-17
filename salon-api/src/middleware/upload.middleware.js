@@ -22,7 +22,7 @@ const fileFilter = (req, file, cb) => {
     cb(null, true);
   } else {
     const error = new Error(
-      `Invalid file type '${file.mimetype}'. Allowed types: JPEG, PNG, WEBP, GIF, SVG, PDF.`
+      `Invalid file type '${file.mimetype}'. Allowed types: JPEG, PNG, WEBP, GIF, PDF.`
     );
     error.statusCode = 400;
     cb(error, false);
@@ -33,6 +33,10 @@ const upload = multer({
   storage,
   limits: {
     fileSize: MAX_FILE_SIZE,
+    fields: 10,
+    fieldSize: 64 * 1024,
+    parts: 20,
+    headerPairs: 100,
   },
   fileFilter,
 });

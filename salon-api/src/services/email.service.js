@@ -29,6 +29,9 @@ const createSmtpTransporter = () => {
       pool: true,
       maxConnections: 5,
       maxMessages: 100,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     })
   }
   return null
@@ -53,6 +56,7 @@ const createTransporter = () => {
         try {
           const response = await fetch(zeptoUrl, {
             method: 'POST',
+            signal: AbortSignal.timeout(10000),
             headers: {
               Accept: 'application/json',
               'Content-Type': 'application/json',
@@ -211,7 +215,13 @@ const hostStr = process.env.REDIS_HOST || process.env.REDISHOST || ''
 const isUpstashConn = hostStr.includes('upstash.io') || (process.env.REDIS_URL || '').includes('upstash.io')
 
 const redisConnection = process.env.REDIS_URL
-  ? { url: process.env.REDIS_URL }
+  ? {
+      url: process.env.REDIS_URL,
+      maxRetriesPerRequest: null,
+      enableOfflineQueue: false,
+      connectTimeout: 3000,
+      retryStrategy: (times) => (times > 3 ? null : 1000),
+    }
   : {
       host: hostStr || 'localhost',
       port: Number(process.env.REDIS_PORT || process.env.REDISPORT) || 6379,
@@ -219,6 +229,7 @@ const redisConnection = process.env.REDIS_URL
       ...(isUpstashConn && { tls: { rejectUnauthorized: false } }),
       maxRetriesPerRequest: null,
       enableOfflineQueue: false,
+      connectTimeout: 3000,
       retryStrategy: (times) => (times > 3 ? null : 1000),
     }
 

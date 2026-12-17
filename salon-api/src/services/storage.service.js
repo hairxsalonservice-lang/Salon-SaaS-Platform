@@ -11,6 +11,36 @@ const { buildObjectKey, normalizeCategory } = require("../utils/storageKey");
 const UploadedFile = require("../models/uploadedFile.model");
 const Salon = require("../models/salon.model");
 const sharp = require("sharp");
+const AppError = require("../utils/AppError");
+
+function validateFileSignature(buffer, mimeType) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) {
+    throw new AppError("Uploaded file is empty or invalid.", 400);
+  }
+  const matches = {
+    "image/jpeg": buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
+    "image/jpg": buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
+    "image/png":
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a,
+    "image/gif":
+      buffer.subarray(0, 6).toString("ascii") === "GIF87a" ||
+      buffer.subarray(0, 6).toString("ascii") === "GIF89a",
+    "image/webp":
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP",
+    "application/pdf": buffer.subarray(0, 5).toString("ascii") === "%PDF-",
+  };
+  if (!matches[mimeType]) {
+    throw new AppError("File content does not match declared MIME type.", 400);
+  }
+}
 
 // Provider failures must never reach the client as an opaque 500. These messages
 // are intentionally user-safe; the provider's response is only written to logs.
@@ -67,6 +97,8 @@ class StorageService {
     batchId,
     sequence,
   }) {
+    validateFileSignature(buffer, mimeType);
+
     const safeCategory = normalizeCategory(category || folder);
     let finalBuffer = buffer;
     let finalExt;
@@ -75,7 +107,8 @@ class StorageService {
     // Optimize images with sharp (skip SVGs and PDFs)
     if (mimeType.startsWith("image/") && mimeType !== "image/svg+xml") {
       try {
-        finalBuffer = await sharp(buffer)
+        sharp.concurrency(2);
+        finalBuffer = await sharp(buffer, { limitInputPixels: 25000000 })
           .resize({ width: 1200, withoutEnlargement: true })
           .webp({ quality: 80 })
           .toBuffer();
@@ -83,6 +116,7 @@ class StorageService {
         finalMimeType = "image/webp";
       } catch (error) {
         logger.warn(`[StorageService] Image optimization failed for ${originalName}: ${error.message}`);
+        throw new AppError("Invalid or corrupted image file.", 400);
       }
     }
 
@@ -142,7 +176,7 @@ class StorageService {
         ContentType: finalMimeType,
       });
 
-      await s3Client.send(command);
+      await s3Client.send(command, { abortSignal: AbortSignal.timeout(15000) });
       const publicUrl = this._getPublicUrl(key);
 
       logger.info(`✅ Uploaded asset to Cloudflare R2: ${key}`);
@@ -283,7 +317,7 @@ class StorageService {
         Key: key,
       });
 
-      await s3Client.send(command);
+      await s3Client.send(command, { abortSignal: AbortSignal.timeout(15000) });
       logger.info(`🗑️ Deleted asset from Cloudflare R2: ${key}`);
 
       // Remove from tracking DB

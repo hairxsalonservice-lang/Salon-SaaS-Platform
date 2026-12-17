@@ -178,8 +178,10 @@ const uploadMultiple = async (req, res, next) => {
     const naming = await resolveNamingContext({ salonId, branchId });
     const batchId = createBatchId();
 
-    const uploadPromises = req.files.map((file, idx) =>
-      StorageService.uploadBuffer({
+    const results = [];
+    for (let idx = 0; idx < req.files.length; idx += 1) {
+      const file = req.files[idx];
+      const uploaded = await StorageService.uploadBuffer({
         buffer: file.buffer,
         originalName: file.originalname,
         mimeType: file.mimetype,
@@ -191,10 +193,9 @@ const uploadMultiple = async (req, res, next) => {
         ...naming,
         batchId,
         sequence: idx + 1,
-      })
-    );
-
-    const results = await Promise.all(uploadPromises);
+      });
+      results.push(uploaded);
+    }
 
     return res.status(201).json({
       success: true,
