@@ -4,7 +4,7 @@ const Banner = require('../models/Banner');
 const Salon = require('../models/salon.model');
 const Branch = require('../models/branch.model');
 const Appointment = require('../models/appointment.model');
-const { delCachePattern } = require('../services/cache.service');
+const { getCache, setCache, delCachePattern } = require('../services/cache.service');
 const { normalizeCitySlug, getCityAliases } = require('../utils/city');
 const {
   READY_TO_USE_TERMS,
@@ -49,6 +49,18 @@ const activeDateConditions = (now = new Date()) => [
 exports.getActiveBanners = async (req, res, next) => {
   try {
     const { city } = req.query;
+    const normalizedCityKey = city ? (normalizeCity(city) || String(city).trim().toLowerCase().slice(0, 64)) : 'all';
+    const cacheKey = `banners:active:${normalizedCityKey}`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.status(200).json({
+        success: true,
+        cached: true,
+        count: cached.length,
+        data: cached,
+      });
+    }
+
     const andConditions = [...activeDateConditions()];
 
     if (city) {
@@ -84,7 +96,9 @@ exports.getActiveBanners = async (req, res, next) => {
     }
 
     const query = { isActive: true, $and: andConditions };
-    const banners = await Banner.find(query).sort({ displayOrder: 1, createdAt: -1 });
+    const banners = await Banner.find(query).sort({ displayOrder: 1, createdAt: -1 }).limit(50).lean();
+
+    setCache(cacheKey, banners, 120).catch(() => {});
 
     res.status(200).json({
       success: true,

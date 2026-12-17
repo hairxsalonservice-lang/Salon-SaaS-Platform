@@ -310,6 +310,11 @@ appointmentSchema.index({ staffId: 1, date: 1 })
 // compound — branch + date + status (most frequent analytics query)
 appointmentSchema.index({ branchId: 1, date: 1, status: 1 })
 
+// platform-wide admin stats, activity feed, and growth aggregations
+appointmentSchema.index({ status: 1 })
+appointmentSchema.index({ updatedAt: -1 })
+appointmentSchema.index({ createdAt: 1 })
+
 // owner-level reports: filter by salon instead of branch (full-scan otherwise)
 appointmentSchema.index({ salonId: 1, date: 1, status: 1 })
 

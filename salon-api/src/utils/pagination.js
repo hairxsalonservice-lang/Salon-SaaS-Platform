@@ -9,7 +9,7 @@ const parsePagination = (query = {}, defaultLimit = 20, maxLimit = 100) => {
   const pageNum = parseInt(query.page, 10);
   const limitNum = parseInt(query.limit, 10);
 
-  const page = !isNaN(pageNum) && pageNum > 0 ? pageNum : 1;
+  const page = !isNaN(pageNum) && pageNum > 0 ? Math.min(pageNum, 10000) : 1;
   const limit = !isNaN(limitNum) && limitNum > 0 ? Math.min(limitNum, maxLimit) : defaultLimit;
   const skip = (page - 1) * limit;
 

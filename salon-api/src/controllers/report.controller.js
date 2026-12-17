@@ -7,6 +7,41 @@ const dayjs = require('dayjs')
 const { getCache, setCache } = require('../services/cache.service')
 const reportCacheKey = require('../utils/reportCacheKey')
 
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
+const MAX_REPORT_RANGE_DAYS = 366
+
+function parseReportDateRange(startDate, endDate) {
+  const start = startDate || dayjs().startOf('month').format('YYYY-MM-DD')
+  const end = endDate || dayjs().endOf('month').format('YYYY-MM-DD')
+  if (typeof start !== 'string' || typeof end !== 'string' || !DATE_REGEX.test(start) || !DATE_REGEX.test(end)) {
+    throw new AppError('Dates must be in YYYY-MM-DD format', 400)
+  }
+  const startDay = dayjs(start)
+  const endDay = dayjs(end)
+  if (!startDay.isValid() || !endDay.isValid() || startDay.format('YYYY-MM-DD') !== start || endDay.format('YYYY-MM-DD') !== end) {
+    throw new AppError('Invalid calendar date provided', 400)
+  }
+  if (endDay.isBefore(startDay)) {
+    throw new AppError('endDate cannot be before startDate', 400)
+  }
+  if (endDay.diff(startDay, 'day') + 1 > MAX_REPORT_RANGE_DAYS) {
+    throw new AppError(`Date range cannot exceed ${MAX_REPORT_RANGE_DAYS} days`, 400)
+  }
+  return { start, end }
+}
+
+function parseSingleReportDate(date) {
+  const targetDate = date || dayjs().format('YYYY-MM-DD')
+  if (typeof targetDate !== 'string' || !DATE_REGEX.test(targetDate)) {
+    throw new AppError('Date must be in YYYY-MM-DD format', 400)
+  }
+  const parsed = dayjs(targetDate)
+  if (!parsed.isValid() || parsed.format('YYYY-MM-DD') !== targetDate) {
+    throw new AppError('Invalid calendar date provided', 400)
+  }
+  return targetDate
+}
+
 // ================================
 // GET /api/v1/reports/overview
 // owner → entire salon
@@ -34,9 +69,8 @@ const getOverview = async (req, res, next) => {
     const { role, branchId, salonId } = req.user
     const { startDate, endDate } = req.query
 
-    // default to current month if no dates given
-    const start = startDate || dayjs().startOf('month').format('YYYY-MM-DD')
-    const end = endDate || dayjs().endOf('month').format('YYYY-MM-DD')
+    // default to current month if no dates given (validated + capped at 366 days)
+    const { start, end } = parseReportDateRange(startDate, endDate)
 
     const cacheKey = reportCacheKey('overview', {
       role,
@@ -161,15 +195,15 @@ const getPopularServices = async (req, res, next) => {
   try {
     const { role, branchId, salonId } = req.user
     const { startDate, endDate, limit = 5 } = req.query
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 50)
 
-    const start = startDate || dayjs().startOf('month').format('YYYY-MM-DD')
-    const end = endDate || dayjs().endOf('month').format('YYYY-MM-DD')
+    const { start, end } = parseReportDateRange(startDate, endDate)
 
     const cacheKey = reportCacheKey('popular-services', {
       role,
       salonId,
       branchId,
-      suffix: `${start}:${end}:${limit}`,
+      suffix: `${start}:${end}:${safeLimit}`,
     })
     const cached = await getCache(cacheKey)
     if (cached) {
@@ -200,7 +234,7 @@ const getPopularServices = async (req, res, next) => {
       { $sort: { totalBookings: -1 } },
 
       // limit results
-      { $limit: parseInt(limit) },
+      { $limit: safeLimit },
 
       // join with services collection to get service details
       {
@@ -257,8 +291,7 @@ const getStaffPerformance = async (req, res, next) => {
     const { role, branchId, salonId } = req.user
     const { startDate, endDate } = req.query
 
-    const start = startDate || dayjs().startOf('month').format('YYYY-MM-DD')
-    const end = endDate || dayjs().endOf('month').format('YYYY-MM-DD')
+    const { start, end } = parseReportDateRange(startDate, endDate)
 
     const cacheKey = reportCacheKey('staff-performance', {
       role,
@@ -292,6 +325,8 @@ const getStaffPerformance = async (req, res, next) => {
       },
 
       { $sort: { totalAppointments: -1 } },
+
+      { $limit: 100 },
 
       {
         $lookup: {
@@ -353,8 +388,7 @@ const getDailyBookings = async (req, res, next) => {
     const { role, branchId, salonId } = req.user
     const { startDate, endDate } = req.query
 
-    const start = startDate || dayjs().startOf('month').format('YYYY-MM-DD')
-    const end = endDate || dayjs().endOf('month').format('YYYY-MM-DD')
+    const { start, end } = parseReportDateRange(startDate, endDate)
 
     const cacheKey = reportCacheKey('daily-bookings', {
       role,
@@ -438,7 +472,7 @@ const getSlotUtilization = async (req, res, next) => {
     const { role, branchId, salonId } = req.user
     const { date } = req.query
 
-    const targetDate = date || dayjs().format('YYYY-MM-DD')
+    const targetDate = parseSingleReportDate(date)
 
     const cacheKey = reportCacheKey('slot-utilization', {
       role,
@@ -500,8 +534,7 @@ const getBookingBreakdown = async (req, res, next) => {
     const { role, branchId, salonId } = req.user
     const { startDate, endDate } = req.query
 
-    const start = startDate || dayjs().startOf('month').format('YYYY-MM-DD')
-    const end = endDate || dayjs().endOf('month').format('YYYY-MM-DD')
+    const { start, end } = parseReportDateRange(startDate, endDate)
 
     const cacheKey = reportCacheKey('booking-breakdown', {
       role,

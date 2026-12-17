@@ -11,6 +11,10 @@ const dayjs = require('dayjs')
 const { getCache, setCache, delCache, delCachePattern } = require('../services/cache.service')
 const { isBranchOpen } = require('../utils/salonStatus')
 const { normalizeCitySlug, getCityAliases, buildCityRegex } = require('../utils/city')
+const { verifyAccessToken } = require('../utils/token')
+
+const clampQueryStr = (val, maxLen = 64) =>
+  typeof val === 'string' ? val.trim().slice(0, maxLen) : ''
 
 function createCityQuery(cleanCity) {
   if (!cleanCity) return null
@@ -75,6 +79,7 @@ async function getRatingsMapForSalons(salonIds) {
 
     const appointments = await Appointment.find(apptMatch)
       .select('rating salonId branchId')
+      .limit(5000)
       .lean()
 
     const map = {}
@@ -158,8 +163,13 @@ function resolveSalonRating(salon, ratingMap = {}) {
 // ================================
 const getInitialLoad = async (req, res, next) => {
   try {
-    const { city, date = dayjs().format('YYYY-MM-DD') } = req.query
-    const cleanCity = city ? city.split(',')[0].trim().toLowerCase() : null
+    const rawDate = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+      ? req.query.date
+      : dayjs().format('YYYY-MM-DD')
+    const cleanCity = typeof req.query.city === 'string'
+      ? req.query.city.split(',')[0].trim().toLowerCase().slice(0, 64)
+      : null
+    const date = rawDate
     const cacheKey = `initial_load:${cleanCity || 'all'}:${date}`
 
     const cachedData = await getCache(cacheKey)
@@ -200,11 +210,13 @@ const getInitialLoad = async (req, res, next) => {
     const salonFilter = { isActive: true, deactivatedByAdmin: { $ne: true } }
     if (targetSalonIds) {
       salonFilter._id = { $in: targetSalonIds }
+      branchFilter.salonId = { $in: targetSalonIds }
     }
 
     const salons = await Salon.find(salonFilter)
       .populate('owner', 'name ownerCode')
       .select('name description contactEmail contactPhone logo banner coverImage images rating')
+      .limit(200)
       .lean()
 
     const salonIds = salons.map((s) => s._id)
@@ -213,6 +225,7 @@ const getInitialLoad = async (req, res, next) => {
     const branches = await Branch.find(branchFilter)
       .populate('salonId', 'name logo')
       .select('salonId name branchCode ownerCode address contactPhone contactEmail workingHours slotDurationMinutes managerId images')
+      .limit(500)
       .lean()
 
     const branchIds = branches.map((b) => b._id)
@@ -221,10 +234,12 @@ const getInitialLoad = async (req, res, next) => {
     const [services, staffMembers, availableSlots] = await Promise.all([
       Service.find({ branchId: { $in: branchIds }, isActive: true })
         .select('branchId name description category price durationMinutes currency eligibleStaff image imageUrl photoUrl includedServices packageOfferTag')
+        .limit(2000)
         .lean(),
 
       User.find({ branchId: { $in: branchIds }, isActive: { $ne: false } })
         .select('branchId name avatar photoUrl role bio title rating')
+        .limit(1000)
         .lean(),
 
       Slot.find({
@@ -235,6 +250,7 @@ const getInitialLoad = async (req, res, next) => {
         .populate('staffId', 'name avatar photoUrl')
         .select('branchId staffId date startTime endTime status')
         .sort({ startTime: 1 })
+        .limit(3000)
         .lean()
     ])
 
@@ -355,8 +371,10 @@ const browseSalons = async (req, res, next) => {
     const userLng = parseFloat(req.query.lng)
     const hasCoords = Number.isFinite(userLat) && Number.isFinite(userLng)
     const { page, limit, skip } = parsePagination(req.query, 10, 100)
-    const cacheCity = city ? city.split(',')[0].trim().toLowerCase() : null
-    const cacheKey = `salons:list:${search || 'all'}:${cacheCity || 'all'}:${category || 'all'}:${page}:${limit}`
+    const cacheCity = typeof city === 'string' ? city.split(',')[0].trim().toLowerCase().slice(0, 64) : null
+    const safeSearch = clampQueryStr(search, 64).toLowerCase()
+    const safeCategory = clampQueryStr(category, 64).toLowerCase()
+    const cacheKey = `salons:list:${safeSearch || 'all'}:${cacheCity || 'all'}:${safeCategory || 'all'}:${page}:${limit}`
 
     const attachDistanceAndSort = (baseData) => {
       const list = (baseData?.salons || []).map((s) => {
@@ -404,7 +422,7 @@ const browseSalons = async (req, res, next) => {
 
     const filter = { isActive: true, deactivatedByAdmin: { $ne: true } }
 
-    const trimmedSearch = search ? String(search).trim() : ''
+    const trimmedSearch = clampQueryStr(search, 64)
     const isCodeSearch = Boolean(trimmedSearch && /^HX-[A-Z0-9-]+$/i.test(trimmedSearch))
     const looksLikeCode = Boolean(trimmedSearch && (/^HX/i.test(trimmedSearch) || /\d/.test(trimmedSearch)))
     let searchRegex = null
@@ -447,9 +465,10 @@ const browseSalons = async (req, res, next) => {
           })
       : Promise.resolve([])
 
-    const categoryPromise = (category && category.toLowerCase() !== 'all')
+    const categoryStr = clampQueryStr(category, 64)
+    const categoryPromise = (categoryStr && categoryStr.toLowerCase() !== 'all')
       ? (async () => {
-          const sanitizedCategory = category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          const sanitizedCategory = categoryStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
           const catServices = await Service.find({
             category: { $regex: new RegExp(`^${sanitizedCategory}$`, 'i') },
             isActive: true
@@ -530,6 +549,7 @@ const browseSalons = async (req, res, next) => {
       Salon.countDocuments(filter),
       Branch.find(branchFilter)
         .select('salonId name branchCode ownerCode address.city address.street address.coordinates')
+        .limit(500)
         .lean()
     ])
 
@@ -627,7 +647,16 @@ const getSalonPublic = async (req, res, next) => {
   try {
     const { salonId } = req.params
     const cacheKey = `salon:detail:${salonId}`
-    const shouldBypassCache = req.query.fresh === '1'
+    let hasValidAuth = false
+    const authHeader = req.headers.authorization
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      try {
+        hasValidAuth = Boolean(verifyAccessToken(authHeader.slice(7)))
+      } catch (_err) {
+        hasValidAuth = false
+      }
+    }
+    const shouldBypassCache = req.query.fresh === '1' && hasValidAuth
 
     // React Native can attach conditional request headers from an older detail
     // response. A share refresh needs an actual JSON body (including a newly
@@ -699,8 +728,11 @@ const browseBranches = async (req, res, next) => {
   try {
     const { city, category, date, search } = req.query
     const { page, limit, skip } = parsePagination(req.query, 10, 100)
-    const cacheCity = city ? city.split(',')[0].trim().toLowerCase() : null
-    const cacheKey = `branches:list:${cacheCity || 'all'}:${category || 'all'}:${date || 'all'}:${search || 'all'}:${page}:${limit}`
+    const cacheCity = typeof city === 'string' ? city.split(',')[0].trim().toLowerCase().slice(0, 64) : null
+    const safeCategory = clampQueryStr(category, 64)
+    const safeSearch = clampQueryStr(search, 64)
+    const safeDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null
+    const cacheKey = `branches:list:${cacheCity || 'all'}:${safeCategory.toLowerCase() || 'all'}:${safeDate || 'all'}:${safeSearch.toLowerCase() || 'all'}:${page}:${limit}`
 
     const cached = await getCache(cacheKey)
     if (cached) {
@@ -713,17 +745,17 @@ const browseBranches = async (req, res, next) => {
       Object.assign(filter, createCityQuery(cacheCity))
     }
 
-    if (search) {
-      const sanitized = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (safeSearch) {
+      const sanitized = safeSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       filter.name = { $regex: new RegExp(sanitized, 'i') }
     }
 
-    const categoryPromise = category
-      ? Service.find({ category, isActive: true }).select('branchId').lean()
+    const categoryPromise = safeCategory
+      ? Service.find({ category: safeCategory, isActive: true }).select('branchId').lean()
       : Promise.resolve([])
 
-    const datePromise = date
-      ? Slot.find({ date, status: 'AVAILABLE' }).distinct('branchId')
+    const datePromise = safeDate
+      ? Slot.find({ date: safeDate, status: 'AVAILABLE' }).distinct('branchId')
       : Promise.resolve([])
 
     const [catServices, branchesWithSlots] = await Promise.all([categoryPromise, datePromise])

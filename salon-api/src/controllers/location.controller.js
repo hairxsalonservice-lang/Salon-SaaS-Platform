@@ -39,7 +39,7 @@ const reverseGeocode = async (req, res) => {
     if (apiKey && apiKey !== "your_key_here") {
       try {
         const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${apiKey}`;
-        const googleRes = await fetch(url);
+        const googleRes = await fetch(url, { signal: AbortSignal.timeout(5000) });
         const googleData = await googleRes.json();
 
         if (googleData.status === "OK" && googleData.results.length > 0) {
@@ -93,6 +93,7 @@ const reverseGeocode = async (req, res) => {
     const osmUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`;
     const osmRes = await fetch(osmUrl, {
       headers: { "User-Agent": "SalonSaaSBackend/1.0" },
+      signal: AbortSignal.timeout(5000),
     });
     const osmData = await osmRes.json();
 
@@ -185,7 +186,7 @@ const searchLocations = async (req, res) => {
     if (apiKey && apiKey !== "your_key_here") {
       try {
         const autocompleteUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(odishaQuery)}&key=${apiKey}&components=country:in&location=20.9517,85.0985&radius=250000`;
-        const autoRes = await fetch(autocompleteUrl);
+        const autoRes = await fetch(autocompleteUrl, { signal: AbortSignal.timeout(5000) });
         const autoData = await autoRes.json();
 
         if (autoData.status === "OK" && autoData.predictions && autoData.predictions.length > 0) {
@@ -217,7 +218,7 @@ const searchLocations = async (req, res) => {
       // Geocoding Fallback if Autocomplete API isn't enabled or returned empty
       try {
         const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(odishaQuery)}&components=administrative_area:Odisha|country:IN&key=${apiKey}`;
-        const googleRes = await fetch(url);
+        const googleRes = await fetch(url, { signal: AbortSignal.timeout(5000) });
         const googleData = await googleRes.json();
 
         if (googleData.status === "OK" && googleData.results) {
@@ -251,6 +252,7 @@ const searchLocations = async (req, res) => {
     const osmUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(odishaQuery)}&countrycodes=in&limit=8&addressdetails=1`;
     const osmRes = await fetch(osmUrl, {
       headers: { "User-Agent": "SalonSaaSBackend/1.0" },
+      signal: AbortSignal.timeout(5000),
     });
     const osmData = await osmRes.json();
 
@@ -389,7 +391,7 @@ const getPlaceDetails = async (req, res) => {
     if (apiKey && apiKey !== "your_key_here" && place_id && place_id.length > 10 && !/^\d+$/.test(place_id)) {
       try {
         const detailsUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(place_id)}&key=${apiKey}`;
-        const detailRes = await fetch(detailsUrl);
+        const detailRes = await fetch(detailsUrl, { signal: AbortSignal.timeout(5000) });
         const detailData = await detailRes.json();
 
         if (detailData.status === "OK" && detailData.result) {
@@ -454,6 +456,7 @@ const getPlaceDetails = async (req, res) => {
         const osmSearchUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryText)}&limit=1&addressdetails=1`;
         const osmRes = await fetch(osmSearchUrl, {
           headers: { "User-Agent": "SalonSaaSBackend/1.0" },
+          signal: AbortSignal.timeout(5000),
         });
         const osmData = await osmRes.json();
 
